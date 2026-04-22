@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Comparador de Datos - Alberto Álvarez</title>
+    <link rel="stylesheet" href="/static/styles.css">
+
+<body>
+
+    <header>
+        <div class="title">
+            <img src="/static/logo.png" alt="logo">
+            <h1>Comparador de Datos</h1>
+        </div>
+        <span>Alberto Álvarez S.A.</span>
+    </header>
+
+    <div class="container">
+
+        <div class="card">
+
+            <div class="section-title">Carga de Archivos</div>
+
+            <form id="form">
+
+                <div class="mode-selector" style="margin-bottom: 20px; text-align: center; background: #f8f9fa; padding: 15px; border-radius: 8px; border: 1px solid #eaeaea;">
+                    <label style="margin-right: 20px; font-size: 15px; color: var(--text); cursor: pointer; font-weight: 500;">
+                        <input type="radio" name="modo_comparacion" value="completo" checked onchange="toggleModo()"> Comparación Completa (Portales + Internos)
+                    </label>
+                    <label style="font-size: 15px; color: var(--text); cursor: pointer; font-weight: 500;">
+                        <input type="radio" name="modo_comparacion" value="palomma_bitrix" onchange="toggleModo()"> Solo Palomma vs Bitrix
+                    </label>
+                </div>
+
+                <div class="grid">
+                    <div class="field portal-field">
+                        <label>Ciencuadras</label>
+                        <input type="file" id="ciencuadras" name="ciencuadras" required>
+                    </div>
+
+                    <div class="field portal-field">
+                        <label>FincaRaíz</label>
+                        <input type="file" id="fincaraiz" name="fincaraiz" required>
+                    </div>
+
+                    <div class="field portal-field">
+                        <label>Metrocuadrado</label>
+                        <input type="file" id="metro" name="metro" required>
+                    </div>
+
+                    <div class="field portal-field">
+                        <label>Página Web</label>
+                        <input type="file" id="web" name="web" required>
+                    </div>
+
+                    <div class="field">
+                        <label>Palomma</label>
+                        <input type="file" id="palomma" name="palomma" required>
+                    </div>
+
+                    <div class="field">
+                        <label>Bitrix Prospectos</label>
+                        <input type="file" id="bitrix" name="bitrix" required>
+                    </div>
+
+                    <div class="field bitrix-contactos-field" style="display: none;">
+                        <label>Bitrix Contactos</label>
+                        <input type="file" id="bitrix_contactos" name="bitrix_contactos">
+                    </div>
+                </div>
+
+                <div class="actions">
+                    <button type="submit" class="btn-primary">Ver Preview</button>
+                    <button type="button" onclick="abrirModalDescargas()" class="btn-secondary">Descargar
+                        Reportes</button>
+                </div>
+
+            </form>
+
+            <div class="loader" id="loader">Procesando archivos...</div>
+            <div id="status" class="status"></div>
+
+            <div class="table-container">
+                <div id="metricas" class="metricas"></div>
+                <table id="tabla"></table>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- MODAL DE DESCARGAS -->
+    <div class="modal-overlay" id="modalDescargas">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Opciones de Descarga</h2>
+                <button class="close-btn" onclick="cerrarModalDescargas()">&times;</button>
+            </div>
+
+            <div class="report-options">
+                <button class="report-card" type="button" onclick="downloadExcel()">
+                    <div class="report-card-icon">📊</div>
+                    <div class="report-card-text">
+                        <h3>Reporte General (Portales)</h3>
+                        <p>Descarga la tabla completa cruzando todos los teléfonos encontrados en los portales externos.
+                        </p>
+                    </div>
+                </button>
+
+                <button class="report-card" type="button" onclick="downloadFilteredExcel()">
+                    <div class="report-card-icon">📋</div>
+                    <div class="report-card-text">
+                        <h3>Reporte Estados Palomma</h3>
+                        <p>Filtra específicamente por los estados especiales (Pre-cita, Redirección, Inactivo).</p>
+                    </div>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TEMPLATES PARA CARGAS DINÁMICAS (JS) -->
+    <template id="template-metricas-pb">
+        <div class="section-title" style="margin-top:20px; border-bottom:1px solid #eee; padding-bottom:10px;">Resumen Palomma vs CRM</div>
+        <div class="grid-metricas">
+            <div class="card-metrica" style="border-left: 5px solid #6c757d;">
+                <span>Total Palomma</span>
+                <h2 class="val-total-palomma">-</h2>
+            </div>
+            <div class="card-metrica" style="border-left: 5px solid #17a2b8;">
+                <span>En Bitrix Prospectos</span>
+                <h2 class="val-en-prospectos">-</h2>
+            </div>
+            <div class="card-metrica" style="border-left: 5px solid #007bff;">
+                <span>En Bitrix Contactos</span>
+                <h2 class="val-en-contactos">-</h2>
+            </div>
+            <div class="card-metrica warning">
+                <span>En Ambos CRM</span>
+                <h2 class="val-en-ambos">-</h2>
+            </div>
+            <div class="card-metrica danger">
+                <span>Sin CRM Asignado</span>
+                <h2 class="val-no-crm">-</h2>
+            </div>
+        </div>
+    </template>
+
+    <template id="template-metricas-global">
+        <div class="section-title" style="margin-top:20px; border-bottom:1px solid #eee; padding-bottom:10px;">Resumen Global</div>
+        <div class="grid-metricas">
+            <div class="card-metrica">
+                <span>Portales +WEB</span>
+                <h2 class="val-total">-</h2>
+            </div>
+            <div class="card-metrica success">
+                <span>Coinciden con Palomma</span>
+                <h2 class="val-palomma">-</h2>
+            </div>
+            <div class="card-metrica info">
+                <span>Coinciden con Bitrix</span>
+                <h2 class="val-bitrix">-</h2>
+            </div>
+            <div class="card-metrica warning">
+                <span>Coinciden en ambos</span>
+                <h2 class="val-ambos">-</h2>
+            </div>
+            <div class="card-metrica danger">
+                <span>Solo en Portales +WEB</span>
+                <h2 class="val-solo-ext">-</h2>
+            </div>
+        </div>
+    </template>
+
+    <template id="template-desglose">
+        <div class="section-title" style="margin-top:20px; border-bottom:1px solid #eee; padding-bottom:10px;">Desempeño por Portal</div>
+        <div class="grid-metricas" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));"></div>
+    </template>
+
+    <template id="template-card-desglose">
+        <div class="card-metrica" style="border-top: 4px solid var(--primary);">
+            <span class="card-title" style="color:var(--primary); font-weight:bold; font-size:15px; margin-bottom:12px;"></span>
+            <div style="font-size:13px; text-align:left; line-height:1.8; color:#444;">
+                <div style="display:flex; justify-content:space-between;"><span>Totales:</span> <b class="val-totales"></b></div>
+                <div style="display:flex; justify-content:space-between;"><span>📍 Palomma:</span> <b class="val-palomma"></b></div>
+                <div style="display:flex; justify-content:space-between;"><span>📍 Bitrix:</span> <b class="val-bitrix"></b></div>
+                <div style="display:flex; justify-content:space-between; margin-top:5px; padding-top:5px; border-top:1px dashed #ccc;">
+                    <span style="color:#dc3545">⭐ Nuevos (Solos):</span> <b class="val-solos" style="color:#dc3545"></b>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <template id="template-estados">
+        <div class="section-title" style="margin-top:20px; border-bottom:1px solid #eee; padding-bottom:10px;">Estados en Palomma</div>
+        <div class="grid-metricas" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));"></div>
+    </template>
+
+    <template id="template-card-estado">
+        <div class="card-metrica" style="background:#f8f9fa;">
+            <span class="estado-nombre" style="font-size:12px; color:#555; height:32px; display:flex; align-items:center; justify-content:center;"></span>
+            <h2 class="estado-count" style="color:var(--primary);"></h2>
+        </div>
+    </template>
+
+    <script src="/static/app.js?v=3"></script>
+</body>
+
+</html>
