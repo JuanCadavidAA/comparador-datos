@@ -12,6 +12,8 @@ def no_bitrix_api(monkeypatch):
     """Las pruebas nunca llaman la API real de Bitrix, aunque exista un .env con el webhook."""
     monkeypatch.setattr("src.orchestrator.get_bitrix_repository", lambda: None)
     monkeypatch.setattr("src.api.routes.get_bitrix_repository", lambda: None)
+    monkeypatch.setattr("src.orchestrator.get_metrocuadrado_repository", lambda: None)
+    monkeypatch.setattr("src.api.routes.get_metrocuadrado_repository", lambda: None)
 
 
 @pytest.fixture

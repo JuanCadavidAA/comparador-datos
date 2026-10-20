@@ -30,6 +30,15 @@ BITRIX_WEBHOOK_URL = os.getenv("BITRIX_WEBHOOK_URL", "").strip()
 BITRIX_CACHE_MINUTES = int(os.getenv("BITRIX_CACHE_MINUTES", "30"))
 
 # =========================
+# METROCUADRADO (conexión directa, sin API oficial)
+# =========================
+# Si están, en el modo de portales Metrocuadrado se trae solo cuando no se sube el archivo.
+METRO_USUARIO = os.getenv("METRO_USUARIO", "").strip()
+METRO_CLAVE = os.getenv("METRO_CLAVE", "")
+# Días que se consultan si no se eligen fechas
+METRO_DEFAULT_DAYS = 30
+
+# =========================
 # MODOS DE COMPARACIÓN
 # (deben coincidir con los "value" del formulario en index.html)
 # =========================

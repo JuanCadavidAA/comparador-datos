@@ -2,10 +2,12 @@
 
 import unicodedata
 
+import pandas as pd
+
 
 def normalize_text(value):
     """'Finca Raíz ' -> 'finca raiz' (minúsculas, sin tildes ni espacios repetidos). Vacío -> ""."""
-    if value is None or value != value:   # None o NaN
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
         return ""
     text = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode()
     return " ".join(text.lower().split())

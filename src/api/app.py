@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from src.api.routes import router
 from src.config import STATIC_DIR
 from src.integrations.bitrix_client import BitrixError
+from src.integrations.metrocuadrado_client import MetrocuadradoError
 
 logger = logging.getLogger("comparador")
 
@@ -51,6 +52,12 @@ def create_app():
         """Bitrix no respondió, rechazó el webhook o superó el límite de consultas."""
         logger.error("Error consultando Bitrix: %s", exc)
         return _error(502, f"No se pudo consultar Bitrix: {exc}")
+
+    @app.exception_handler(MetrocuadradoError)
+    async def handle_metro_error(request: Request, exc: MetrocuadradoError):
+        """No se pudo iniciar sesión o descargar el reporte de Metrocuadrado."""
+        logger.error("Error consultando Metrocuadrado: %s", exc)
+        return _error(502, f"No se pudo traer Metrocuadrado: {str(exc).splitlines()[0]}")
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception):

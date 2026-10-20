@@ -45,7 +45,6 @@ ONLY_LEAD = "Solo prospecto"
 ONLY_CONTACT = "Solo contacto"
 
 PALOMMA_FIELDS = ["palomma_phone", KEY_USERNAME, KEY_BSUID, "estado", "canon_min", "canon_max"]
-LEAD_FIELDS = ["lead_id", "prospecto", "created_in_bitrix", "portal_medio"]
 
 EMPTY_INDEX = pd.DataFrame(columns=["key_type", "key", "valor", "record", "id_crm"])
 
@@ -81,8 +80,8 @@ def run_full_comparison(portal_frames, df_palomma, df_bitrix, df_contacts=None):
     palomma_match = pd.Series(palomma_match, index=portals.index, dtype=object)
 
     # ---------- Bitrix: por teléfono en prospectos y contactos ----------
-    lead = portals["clean_phone"].map(lambda p: leads_by_phone.get(p))
-    contact = portals["clean_phone"].map(lambda p: contacts_by_phone.get(p))
+    lead = portals["clean_phone"].map(leads_by_phone.get)
+    contact = portals["clean_phone"].map(contacts_by_phone.get)
     in_lead, in_contact = lead.notna(), contact.notna()
 
     where = pd.Series(None, index=portals.index, dtype=object)

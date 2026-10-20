@@ -5,3 +5,7 @@ __pycache__/
 venv/
 .pytest_cache/
 .ruff_cache/
+
+# Carpetas locales con sesiones de navegador o archivos con datos de clientes
+.navegador/
+descargas/

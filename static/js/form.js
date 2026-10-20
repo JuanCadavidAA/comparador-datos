@@ -30,7 +30,10 @@ export class UploadForm {
     constructor() {
         this.form = document.getElementById("form");
         this.slots = [...document.querySelectorAll(".slot")];
-        this.apiConfigured = false;
+        this.apiConfigured = false;     // API de Bitrix
+        this.portalApis = {};           // portales que se traen solos, p. ej. { metro: true }
+        this.metroBox = document.getElementById("metro-box");
+        this.initMetroDates();
         this.slots.forEach((slot) => this.buildSlot(slot));
         this.form.querySelectorAll('input[name="modo"]').forEach((radio) =>
             radio.addEventListener("change", () => {
@@ -47,6 +50,32 @@ export class UploadForm {
     setApiConfigured(configured) {
         this.apiConfigured = configured;
         this.slots.forEach((slot) => this.updateSlot(slot));
+    }
+
+    setPortalApis(apis) {
+        this.portalApis = apis || {};
+        this.slots.forEach((slot) => this.updateSlot(slot));
+    }
+
+    /** Fechas por defecto del reporte de Metrocuadrado: últimos 30 días. */
+    initMetroDates() {
+        const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        const end = new Date();
+        const start = new Date(end);
+        start.setDate(end.getDate() - 29);
+        const from = document.getElementById("metro_desde");
+        const to = document.getElementById("metro_hasta");
+        from.value = iso(start);
+        to.value = iso(end);
+        from.max = to.max = iso(end);
+    }
+
+    /** ¿La casilla se llena sola (API de Bitrix o conexión directa con el portal)? */
+    usesApi(slot) {
+        const input = slot.querySelector("input");   // puede no existir mientras se arman las casillas
+        if (!slot.hasAttribute("data-api") || !input || input.files.length) return false;
+        const source = slot.dataset.api || "bitrix";
+        return source === "bitrix" ? this.apiConfigured : Boolean(this.portalApis[source]);
     }
 
     // =========================
@@ -92,8 +121,9 @@ export class UploadForm {
     updateSlot(slot) {
         const input = slot.querySelector("input");
         const file = input.files[0];
-        const usesApi = !file && slot.hasAttribute("data-api") && this.apiConfigured;
-        const { hint } = SOURCES[slot.dataset.input];
+        const usesApi = this.usesApi(slot);
+        const { hint, name } = SOURCES[slot.dataset.input];
+        const apiText = slot.dataset.api && slot.dataset.api !== "bitrix" ? `Se trae solo de ${name}` : "Se trae de Bitrix por API";
 
         slot.classList.toggle("has-file", Boolean(file));
         slot.classList.toggle("uses-api", usesApi);
@@ -105,19 +135,25 @@ export class UploadForm {
         slot.querySelector(".slot-icon").replaceChildren(icon(file ? ICON_CHECK : usesApi ? ICON_CLOUD : ICON_FILE));
         slot.querySelector(".slot-state").textContent = file
             ? file.name
-            : usesApi ? "Se trae de Bitrix por API" : hint;
+            : usesApi ? apiText : hint;
         slot.querySelector(".slot-clear").hidden = !file;
+        this.updateMetroBox();
+    }
+
+    updateMetroBox() {
+        const metro = this.slots.find((slot) => slot.dataset.input === "metro");
+        if (this.metroBox && metro) this.metroBox.hidden = metro.hidden || !this.usesApi(metro);
     }
 
     isRequired(slot) {
-        return slot.hasAttribute("data-required") || (slot.hasAttribute("data-api") && !this.apiConfigured
-            && slot.dataset.input === "bitrix");
+        return slot.hasAttribute("data-required") || (slot.dataset.input === "bitrix" && !this.apiConfigured);
     }
 
     applyMode() {
         for (const slot of this.slots) {
             slot.hidden = !slot.dataset.modes.split(" ").includes(this.mode);
         }
+        this.updateMetroBox();
     }
 
     // =========================
@@ -140,7 +176,7 @@ export class UploadForm {
         }
 
         const portals = visible.filter((slot) => slot.dataset.group === "portales");
-        if (portals.length && !portals.some(hasFile)) {
+        if (portals.length && !portals.some((slot) => hasFile(slot) || this.usesApi(slot))) {
             portals.forEach((slot) => slot.classList.add("invalid"));
             missing.unshift("al menos un portal");
         }
@@ -160,6 +196,10 @@ export class UploadForm {
             if (file) data.append(slot.dataset.input, file);
         }
         if (refreshBitrix) data.append("actualizar_bitrix", "true");
+        if (this.metroBox && !this.metroBox.hidden) {
+            data.append("metro_desde", document.getElementById("metro_desde").value);
+            data.append("metro_hasta", document.getElementById("metro_hasta").value);
+        }
         return data;
     }
 }

@@ -32,6 +32,12 @@ export async function bitrixStatus() {
     return response.json();
 }
 
+/** Portales que se traen solos: { metro: true/false }. */
+export async function portalsStatus() {
+    const response = await request("/portales/status");
+    return response.json();
+}
+
 /** Descarga en Excel las filas indicadas (las que se ven en pantalla). */
 export async function exportExcel(nombre, columnas, filas) {
     const response = await request("/api/exportar", {

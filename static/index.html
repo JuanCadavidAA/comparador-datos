@@ -51,13 +51,21 @@
                     <div class="slots">
                         <div class="slot" data-modes="completo" data-input="ciencuadras" data-group="portales"></div>
                         <div class="slot" data-modes="completo" data-input="fincaraiz" data-group="portales"></div>
-                        <div class="slot" data-modes="completo" data-input="metro" data-group="portales"></div>
+                        <div class="slot" data-modes="completo" data-input="metro" data-group="portales" data-api="metro"></div>
                         <div class="slot" data-modes="completo" data-input="web" data-group="portales"></div>
                         <div class="slot" data-modes="palomma_bitrix completo" data-input="palomma" data-required></div>
                         <div class="slot" data-modes="palomma_bitrix completo" data-input="bitrix" data-api></div>
                         <div class="slot" data-modes="palomma_bitrix completo" data-input="bitrix_contactos" data-api></div>
                     </div>
                 </fieldset>
+
+                <div class="block bitrix-box" id="metro-box" hidden>
+                    <p class="bitrix-cache">Periodo de Metrocuadrado (se trae solo si no subes el archivo)</p>
+                    <div class="date-range">
+                        <label>Desde <input type="date" id="metro_desde"></label>
+                        <label>Hasta <input type="date" id="metro_hasta"></label>
+                    </div>
+                </div>
 
                 <div class="block bitrix-box" id="bitrix-box" hidden>
                     <p class="bitrix-cache" id="bitrix-cache"></p>

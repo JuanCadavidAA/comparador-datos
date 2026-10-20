@@ -78,7 +78,7 @@ comparador_datos/
 ├── main.py                     # Punto de entrada: uvicorn main:app
 ├── requirements.txt            # Dependencias para ejecutar la app
 ├── requirements-dev.txt        # Dependencias para correr las pruebas
-├── .env                        # Webhook de Bitrix (privado, no se sube a git)
+├── .env                        # Webhook de Bitrix y cuenta de Metrocuadrado (privado, no se sube a git)
 ├── .env.example                # Plantilla del .env
 │
 ├── src/
@@ -99,7 +99,9 @@ comparador_datos/
 │   │
 │   ├── integrations/           # Conexión con sistemas externos
 │   │   ├── bitrix_client.py    # Cliente de la API REST de Bitrix24 (lotes, reintentos)
-│   │   └── bitrix_repository.py# Prospectos/Contactos como DataFrame + caché
+│   │   ├── bitrix_repository.py# Prospectos/Contactos como DataFrame + caché
+│   │   ├── metrocuadrado_client.py     # Metrocuadrado: inicio de sesión CAS + reporte reportxls
+│   │   └── metrocuadrado_repository.py # Reporte de Metrocuadrado como DataFrame + caché
 │   │
 │   ├── sources/                # Una función por fuente de datos
 │   │   ├── portals.py          # Ciencuadras, FincaRaíz, Metrocuadrado, Página Web
@@ -125,7 +127,8 @@ comparador_datos/
 │   └── logo.png
 │
 ├── scripts/
-│   └── validar_bitrix.py       # Validación con datos reales (ver "API de Bitrix")
+│   ├── validar_bitrix.py       # Validación con datos reales (ver "API de Bitrix")
+│   └── probar_metrocuadrado.py # Prueba la conexión directa con Metrocuadrado
 │
 └── tests/                      # Pruebas automáticas (pytest)
 ```
@@ -210,6 +213,27 @@ El reporte muestra **solo conteos e IDs de registro**, nunca teléfonos, BSUID, 
 ### BSUID e IDs de WhatsApp
 
 Los clientes que escriben por WhatsApp sin mostrar su número se identifican con un BSUID tipo `CO.1234567890123456`. Bitrix a veces también lo guarda en el teléfono del contacto como `+CO.1234…`. La limpieza de teléfonos lo descarta como teléfono, porque no es un número, y la app lo usa como última opción de cruce para registros sin teléfono.
+
+---
+
+## Metrocuadrado sin subir el archivo (conexión directa)
+
+Metrocuadrado no tiene API, pero su página usa formularios normales. Con `METRO_USUARIO` y `METRO_CLAVE` en el `.env`, la app hace lo mismo que una persona, pero con peticiones HTTP directas y sin abrir navegador:
+
+1. Inicia sesión en el CAS de Metrocuadrado (`/cas/login`) y guarda la cookie de sesión en memoria.
+2. Abre la página de contactos, llena las fechas del formulario "Descargar reporte" y recibe el Excel.
+
+En el modo **Portales**, si no subes el archivo de Metrocuadrado, la casilla dice "Se trae solo de Metrocuadrado" y aparece el periodo a consultar (por defecto, los últimos 30 días). El reporte se guarda en memoria durante `BITRIX_CACHE_MINUTES` para el mismo periodo; "Volver a consultar" lo trae de nuevo. Si subes el archivo, se usa el archivo.
+
+Para probar la conexión sin abrir la app (muestra solo conteos):
+
+```bash
+python -m scripts.probar_metrocuadrado --dias 7
+```
+
+Si Metrocuadrado cambia su página, el error muestra los nombres de los campos que encontró (nunca valores) para ajustar `src/integrations/metrocuadrado_client.py`.
+
+**Ciencuadras, FincaRaíz y Página web** se siguen subiendo como archivo (Excel o CSV exportado del portal). Ciencuadras protege su API y su página contra accesos automatizados, así que la forma sostenible de traerlo solo es pedirle una integración oficial.
 
 ---
 

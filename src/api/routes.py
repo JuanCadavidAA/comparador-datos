@@ -18,6 +18,7 @@ from src.api.dependencies import ComparisonRequest, comparison_request
 from src.config import BITRIX_CACHE_MINUTES, STATIC_DIR
 from src.exports import filter_by_export_states, to_excel_bytes
 from src.integrations.bitrix_repository import get_bitrix_repository
+from src.integrations.metrocuadrado_repository import get_metrocuadrado_repository
 from src.orchestrator import run_comparison
 
 PREVIEW_ROWS = 20
@@ -61,6 +62,12 @@ def bitrix_status():
     if repository is None:
         return {"configurado": False}
     return {"configurado": True, "cache_minutos": BITRIX_CACHE_MINUTES, **repository.status()}
+
+
+@router.get("/portales/status")
+def portals_status():
+    """Qué portales se pueden traer solos (sin subir el archivo)."""
+    return {"metro": get_metrocuadrado_repository() is not None}
 
 
 @router.post("/api/comparar")

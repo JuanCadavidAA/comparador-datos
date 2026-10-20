@@ -6,7 +6,7 @@
 //   js/api.js      llamadas al servidor
 // =====================================================
 
-import { bitrixStatus, compare, exportExcel } from "./js/api.js";
+import { bitrixStatus, compare, exportExcel, portalsStatus } from "./js/api.js";
 import { h, num, today } from "./js/dom.js";
 import { UploadForm } from "./js/form.js";
 import { MODES } from "./js/modes.js";
@@ -71,6 +71,14 @@ async function loadBitrixStatus() {
         form.setApiConfigured(false);
         pill.dataset.state = "off";
         pillText.textContent = "No se pudo comprobar Bitrix";
+    }
+}
+
+async function loadPortalsStatus() {
+    try {
+        form.setPortalApis(await portalsStatus());
+    } catch {
+        form.setPortalApis({});
     }
 }
 
@@ -160,3 +168,4 @@ form.onModeChange = () => {
     show("empty");
 };
 loadBitrixStatus();
+loadPortalsStatus();

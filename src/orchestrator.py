@@ -5,8 +5,11 @@ y ejecuta el modo de comparación elegido.
 
 from src.comparisons.full import run_full_comparison
 from src.comparisons.palomma_bitrix import run_palomma_bitrix_comparison
-from src.config import MODE_FULL, MODE_PALOMMA_BITRIX
+from datetime import date, timedelta
+
+from src.config import METRO_DEFAULT_DAYS, MODE_FULL, MODE_PALOMMA_BITRIX
 from src.integrations.bitrix_repository import get_bitrix_repository
+from src.integrations.metrocuadrado_repository import get_metrocuadrado_repository
 from src.loaders import load_portals, read_upload
 
 
@@ -46,6 +49,35 @@ def _load_bitrix_contacts(request, sources):
 
 
 # =========================
+# METROCUADRADO
+# =========================
+def metro_dates(desde, hasta, today=None):
+    """Fechas del reporte de Metrocuadrado; por defecto, los últimos METRO_DEFAULT_DAYS días."""
+    today = today or date.today()
+    try:
+        end = date.fromisoformat(hasta) if hasta else today
+        start = date.fromisoformat(desde) if desde else end - timedelta(days=METRO_DEFAULT_DAYS - 1)
+    except ValueError as exc:
+        raise ValueError("Las fechas de Metrocuadrado no son válidas (formato AAAA-MM-DD)") from exc
+    if start > end:
+        raise ValueError("En Metrocuadrado, la fecha 'desde' es posterior a 'hasta'")
+    return start, end
+
+
+def _load_portals(request, sources):
+    """Archivos subidos; si no se subió el de Metrocuadrado y hay usuario en .env, se trae directo."""
+    portals = load_portals(request.ciencuadras, request.fincaraiz, request.metro, request.web)
+    repository = get_metrocuadrado_repository()
+    if request.metro or repository is None:
+        return portals
+
+    start, end = metro_dates(request.metro_desde, request.metro_hasta)
+    frame, fetched = repository.report(start, end, refresh=request.refresh_bitrix)
+    sources.append(f"Metrocuadrado: directo {start:%d/%m}–{end:%d/%m} ({fetched})")
+    return [*portals, (frame, "Metrocuadrado")]
+
+
+# =========================
 # EJECUCIÓN
 # =========================
 def run_comparison(request):
@@ -64,7 +96,7 @@ def run_comparison(request):
         df_contacts = _load_bitrix_contacts(request, sources)
         result, metrics = run_palomma_bitrix_comparison(df_palomma, df_bitrix, df_contacts)
     else:
-        portals = load_portals(request.ciencuadras, request.fincaraiz, request.metro, request.web)
+        portals = _load_portals(request, sources)
         df_bitrix = _load_bitrix_prospects(request, sources)
         df_contacts = _load_bitrix_contacts(request, sources)
         result, metrics = run_full_comparison(portals, df_palomma, df_bitrix, df_contacts)

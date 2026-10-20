@@ -46,6 +46,18 @@ def read_upload(upload, label, header="infer"):
             raise ValueError(f"No se pudo leer el archivo de {label} ({upload.filename})") from exc
 
 
+def read_bytes(content, filename, label, header="infer"):
+    """Lee un archivo que llegó por red (no subido): Excel, o HTML con extensión .xls."""
+    import io
+
+    class _Upload:
+        pass
+
+    upload = _Upload()
+    upload.file, upload.filename = io.BytesIO(content), filename
+    return read_upload(upload, label, header=header)
+
+
 def load_portals(ciencuadras=None, fincaraiz=None, metro=None, web=None):
     """Lee los portales que se hayan subido. Devuelve una lista de tuplas (DataFrame, nombre)."""
     portals = []
