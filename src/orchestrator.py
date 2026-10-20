@@ -1,60 +1,72 @@
-import pandas as pd
-from src.pipeline import execute_pipeline, execute_pipeline_pb
+"""
+Orquestador: obtiene los datos de la petición (archivos o API de Bitrix)
+y ejecuta el modo de comparación elegido.
+"""
 
-def read_bitrix(file):
-    """
-    Bitrix puede venir como:
-    - Excel real
-    - HTML disfrazado
-    """
-    try:
-        return pd.read_excel(file)
-    except Exception:
-        file.seek(0)
-        try:
-            return pd.read_html(file)[0]
-        except Exception:
-            raise ValueError("Archivo Bitrix inválido")
+from src.comparisons.full import run_full_comparison
+from src.comparisons.palomma_bitrix import run_palomma_bitrix_comparison
+from src.config import MODE_FULL, MODE_PALOMMA_BITRIX
+from src.integrations.bitrix_repository import get_bitrix_repository
+from src.loaders import load_portals, read_upload
 
-def load_sources(ciencuadras, fincaraiz, metro, web):
+
+# =========================
+# ORIGEN DE LOS DATOS DE BITRIX
+# =========================
+def _load_bitrix_prospects(request, sources):
+    """Si se subió el archivo se usa; si no, se consulta la API."""
+    if request.bitrix:
+        sources.append("Prospectos: archivo")
+        return read_upload(request.bitrix, "Bitrix Prospectos")
+
+    repository = get_bitrix_repository()
+    if repository is None:
+        raise ValueError(
+            "Sube el archivo de Bitrix Prospectos o configura BITRIX_WEBHOOK_URL en el archivo .env"
+        )
+
+    frame = repository.prospects(refresh=request.refresh_bitrix)
+    sources.append(f"Prospectos: API ({repository.fetched_at('prospectos')})")
+    return frame
+
+
+def _load_bitrix_contacts(request, sources):
+    """Contactos es opcional: archivo si se subió, API si está configurada, o nada."""
+    if request.bitrix_contactos:
+        sources.append("Contactos: archivo")
+        return read_upload(request.bitrix_contactos, "Bitrix Contactos")
+
+    repository = get_bitrix_repository()
+    if repository is None:
+        return None
+
+    frame = repository.contacts(refresh=request.refresh_bitrix)
+    sources.append(f"Contactos: API ({repository.fetched_at('contactos')})")
+    return frame
+
+
+# =========================
+# EJECUCIÓN
+# =========================
+def run_comparison(request):
     """
-    Construye la estructura de portales.
+    request: ComparisonRequest (ver src/api/dependencies.py).
+    Devuelve (DataFrame resultado, dict métricas).
     """
+    if request.mode not in (MODE_FULL, MODE_PALOMMA_BITRIX):
+        raise ValueError(f"Modo de comparación desconocido: {request.mode}")
+
     sources = []
-    
-    if ciencuadras:
-        df_ciencuadras = pd.read_excel(ciencuadras.file)
-        sources.append((df_ciencuadras, "Ciencuadras"))
+    df_palomma = read_upload(request.palomma, "Palomma")
 
-    if fincaraiz:
-        df_fincaraiz = pd.read_excel(fincaraiz.file)
-        sources.append((df_fincaraiz, "FincaRaiz"))
-
-    if metro:
-        df_metro = pd.read_excel(metro.file, header=None)
-        sources.append((df_metro, "Metrocuadrado"))
-
-    if web:
-        df_web = pd.read_csv(web.file)
-        sources.append((df_web, "PaginaWeb"))
-
-    return sources
-
-def execute_request(mode, palomma, bitrix, bitrix_contactos=None, ciencuadras=None, fincaraiz=None, metro=None, web=None):
-    """
-    Controla el orquestamiento global de las lecturas y llamadas al pipeline respectivo.
-    """
-    # 1. Archivos internos (siempre presentes)
-    df_palomma = pd.read_excel(palomma.file)
-    df_bitrix = read_bitrix(bitrix.file)
-    df_bitrix_contactos = read_bitrix(bitrix_contactos.file) if bitrix_contactos else None
-
-    # 2. Selección de modo
-    if mode == "palomma_bitrix":
-        result, metrics = execute_pipeline_pb(df_palomma, df_bitrix, df_bitrix_contactos)
+    if request.mode == MODE_PALOMMA_BITRIX:
+        df_bitrix = _load_bitrix_prospects(request, sources)
+        df_contacts = _load_bitrix_contacts(request, sources)
+        result, metrics = run_palomma_bitrix_comparison(df_palomma, df_bitrix, df_contacts)
     else:
-        # Fuentes externas
-        sources = load_sources(ciencuadras, fincaraiz, metro, web)
-        result, metrics = execute_pipeline(sources, df_palomma, df_bitrix)
-        
+        portals = load_portals(request.ciencuadras, request.fincaraiz, request.metro, request.web)
+        df_bitrix = _load_bitrix_prospects(request, sources)
+        result, metrics = run_full_comparison(portals, df_palomma, df_bitrix)
+
+    metrics["fuente_bitrix"] = " · ".join(sources)
     return result, metrics

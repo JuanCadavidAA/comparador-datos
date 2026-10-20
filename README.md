@@ -1,37 +1,56 @@
-# Comparador de Datos - Alberto Álvarez S.A. 
+# Comparador de Datos - Alberto Álvarez S.A.
 
-Este proyecto es una aplicación web empresarial diseñada internamente para Alberto Álvarez S.A. Su propósito es **cruzar, normalizar y comparar masivamente** bases de datos telefónicas de prospectos obtenidos desde múltiples portales inmobiliarios externos frente a los registros internos alojados en los CRMs de la compañía (Palomma y Bitrix24).
+Aplicación web interna de Alberto Álvarez S.A. para **cruzar, normalizar y comparar** las bases telefónicas de prospectos que llegan de portales inmobiliarios externos contra los registros internos de los CRMs de la compañía (Palomma y Bitrix24).
 
 ---
 
 ## Stack Tecnológico
 
-El proyecto utiliza una arquitectura de tres capas construida para ser rápida y procesar grandes volúmenes de datos en memoria:
-
-*   **Backend (API & Orquestador):** FastAPI (Python 3)
-*   **Procesamiento de Datos:** Pandas, Openpyxl (Generación de Excel)
-*   **Frontend (Interfaz UI):** Vanilla JavaScript, HTML5, CSS3 Nativo
+* **Backend (API):** FastAPI (Python 3)
+* **Procesamiento de datos:** Pandas, Openpyxl (generación de Excel)
+* **Frontend:** JavaScript, HTML5 y CSS3 sin frameworks
 
 ---
 
 ## Características Principales
 
-1.  **Motor de Limpieza Telefónica Colmbiana:** Limpia y formatea automáticamente la notación científica y caracteres no deseados extraídos de los Excel originales, estandarizando todo a la marcación `57...` de Colombia para asegurar un bajo margen de error en el cruce.
-2.  **Detección "Melt" Dinámica para Contactos (Bitrix):** Incorpora un rastreador integral que encuentra todas las celdas disponibles para teléfonos en un mismo contacto de Bitrix (Móvil, Teléfono del trabajo, etc.), "apilándolos" dinámicamente para garantizar que no se pierda el `ID CRM`.
-3.  **Filtros Inteligentes de Exportación:** Función dedicada en las descargas que depura un archivo gigante dejando específicamente contactos de interés como *"pre-cita", "redirección humano"* e *"inactivo"*.
-4.  **Escudo Anti-Caché:** Middleware instalado en FastAPI que ordena a todos los navegadores la prohibición del almacenamiento caché temporal, permitiendo actualizaciones en tiempo real y código limpio en todos los equipos de la compañía.
+1. **Limpieza de teléfonos colombianos:** corrige la notación científica de Excel, descarta enlaces y textos sin número, y quita el prefijo `57` cuando está presente, para que el cruce compare los números sin código de país.
+2. **Apilado de teléfonos en Bitrix Contactos:** un contacto puede tener varios teléfonos (móvil, trabajo, etc.). Se apilan todos conservando el `ID CRM`, con `UF_CRM_TE0` como teléfono principal.
+3. **Resultados en pantalla con filtros:** el resultado completo se revisa en el navegador sin descargarlo. Se ve así:
+   * **Resumen:** una frase con la respuesta (cuántos faltan y cuántos son prioritarios) y una barra de composición. Cada tramo de la barra filtra la tabla.
+   * **Hallazgos:** cómo se encontró a cada persona, faltantes por estado y, en el modo de portales, el desglose por portal.
+   * **Tabla de detalle:**
+     * Filtros rápidos por resultado y "Prioritarios sin CRM".
+     * Filtro por estado de Palomma, con el atajo "Pre-cita, Redirección e Inactivo".
+     * Filtro por "Encontrado por" (teléfono, @usuario o BSUID) o por portal.
+     * Búsqueda: acepta teléfonos con espacios.
+     * Orden por columna y paginación.
+   * **Descargas:** "Descargar esta vista" baja en Excel exactamente lo que se ve con los filtros aplicados, y "Descargar todo" baja el resultado completo.
+4. **Bitrix por API:** si no se sube el archivo de Bitrix, los prospectos y contactos se descargan directamente de Bitrix24 (ver sección [API de Bitrix](#api-de-bitrix)).
+5. **Mensajes de error claros:** si a un archivo le falta una columna o no se puede leer, la pantalla dice cuál y por qué.
+6. **Sin caché en el navegador:** el servidor obliga al navegador a cargar siempre la versión más reciente de la página.
 
 ---
 
 ## Modos de Comparación
 
-El comparador cuenta con dos flujos críticos independientes:
-
 ### 1. Comparación Completa (Portales + Internos)
-Su objetivo es validar si los *"leads"* y clientes obtenidos comercialmente a través de Ciencuadras, FincaRaíz, Metrocuadrado y la Página Web ya existían registrados dentro de los CRMs de la empresa. Permite identificar clientes totalmente nuevos, y genera métricas de desglose exactas por portal.
+Valida si los leads de Ciencuadras, FincaRaíz, Metrocuadrado y la Página Web ya existen en Palomma o Bitrix Prospectos. Identifica clientes nuevos y muestra métricas por portal y por estado de Palomma.
 
 ### 2. Solo Palomma vs Bitrix
-Un cruce estricto entre el CRM de Palomma y los módulos de Bitrix Prospectos / Bitrix Contactos. Succiona identificadores (`ID CRM`, vendedores asignados) y estatus precisos para emitir cruces y métricas de solapamiento interno.
+Cruce interno entre Palomma y Bitrix (Prospectos y Contactos). La regla para validar a cada persona de Palomma es:
+
+1. **Teléfono:** si el registro tiene teléfono, se valida **solo** por teléfono.
+2. **@usuario** de WhatsApp: solo si el registro **no tiene teléfono**.
+3. **BSUID** (ID de WhatsApp, `CO.1234567890123456`): última opción, cuando no hay teléfono y el @usuario no está o no coincide.
+
+El resultado dice con qué dato coincidió ("coincide por"), además del ID del prospecto, el vendedor y el ID del contacto. También calcula cuántas personas de Palomma faltan en el CRM.
+
+| Dato | Palomma | Bitrix Prospectos | Bitrix Contactos |
+|---|---|---|---|
+| Teléfono | Teléfono | Teléfono | Teléfonos y `UF_CRM_TE0` |
+| @usuario | Usuario de WhatsApp | @Usuario para validar. | @Nombre de Usuario |
+| BSUID | ID de WhatsApp | BSUID para validar. | BSUID (o `+CO.…` en el teléfono) |
 
 ---
 
@@ -40,41 +59,162 @@ Un cruce estricto entre el CRM de Palomma y los módulos de Bitrix Prospectos / 
 ```text
 comparador_datos/
 │
-├── main.py                    # Servidor web principal (Endpoints FastAPI)
-├── requirements.txt           # Lista de dependencias en Python
-├── README.md                  # Documentación oficial del proyecto
+├── main.py                     # Punto de entrada: uvicorn main:app
+├── requirements.txt            # Dependencias para ejecutar la app
+├── requirements-dev.txt        # Dependencias para correr las pruebas
+├── .env                        # Webhook de Bitrix (privado, no se sube a git)
+├── .env.example                # Plantilla del .env
 │
-├── src/                       # Lógica de Negocio (Backend)
-│   ├── orchestrator.py        # Orquestador: Gestiona los archivos y llama funciones
-│   ├── pipeline.py            # El motor principal de Pandas para uniones, cruces y limpieza
-│   └── cleaners.py            # Utilidades de limpieza de texto/números Regex
+├── src/
+│   ├── config.py               # Rutas y constantes de negocio (estados, columnas, etc.)
+│   ├── loaders.py              # Lectura de archivos subidos (Excel, CSV, HTML de Bitrix)
+│   ├── orchestrator.py         # Decide el modo y ejecuta la comparación
+│   ├── exports.py              # Filtro de estados y generación del Excel
+│   │
+│   ├── api/                    # Capa web
+│   │   ├── app.py              # Crea la app: middleware, errores, estáticos
+│   │   ├── routes.py           # Endpoints
+│   │   └── dependencies.py     # Modo + archivos recibidos en cada petición
+│   │
+│   ├── cleaning/               # Limpieza genérica
+│   │   ├── phones.py           # Normalización de teléfonos y BSUID
+│   │   ├── identity.py         # Claves de cruce (teléfono, BSUID, @usuario) y búsqueda por prioridad
+│   │   └── columns.py          # Búsqueda y validación de columnas
+│   │
+│   ├── integrations/           # Conexión con sistemas externos
+│   │   ├── bitrix_client.py    # Cliente de la API REST de Bitrix24 (lotes, reintentos)
+│   │   └── bitrix_repository.py# Prospectos/Contactos como DataFrame + caché
+│   │
+│   ├── sources/                # Una función por fuente de datos
+│   │   ├── portals.py          # Ciencuadras, FincaRaíz, Metrocuadrado, Página Web
+│   │   ├── palomma.py          # CRM Palomma
+│   │   └── bitrix.py           # Bitrix Prospectos y Contactos
+│   │
+│   └── comparisons/            # Un archivo por modo de comparación
+│       ├── full.py             # Portales vs CRMs + métricas
+│       ├── palomma_bitrix.py   # Palomma vs Bitrix + métricas
+│       └── common.py           # Utilidades compartidas
 │
-└── static/                    # Archivos Públicos (Frontend)
-    ├── index.html             # Interfaz visual
-    ├── app.js                 # Lógica interactiva y peticiones fetch
-    ├── styles.css             # Estilos de interfaz gráfica
-    └── logo.png               # Logotipo de la compañía
+├── static/                     # Frontend (JavaScript en módulos, sin compilación)
+│   ├── index.html              # Estructura: panel de carga + espacio de resultados
+│   ├── styles.css              # Sistema de diseño (colores, tipografía, componentes)
+│   ├── app.js                  # Punto de entrada: conecta los módulos
+│   ├── js/
+│   │   ├── form.js             # Panel de carga: modo, archivos, arrastrar y soltar
+│   │   ├── summary.js          # Frase de resultado, barra de composición y hallazgos
+│   │   ├── table.js            # Tabla: filtros, búsqueda, orden, paginación
+│   │   ├── modes.js            # Resultados, colores y filtros de cada modo
+│   │   ├── api.js              # Llamadas al servidor
+│   │   └── dom.js              # Utilidades (formato de números, creación de elementos)
+│   └── logo.png
+│
+├── scripts/
+│   └── validar_bitrix.py       # Validación con datos reales (ver "API de Bitrix")
+│
+└── tests/                      # Pruebas automáticas (pytest)
 ```
+
+### ¿Dónde cambio...?
+
+| Si necesitas...                                             | Edita                          |
+|-------------------------------------------------------------|--------------------------------|
+| Cambiar la columna de teléfono de Metrocuadrado             | `src/config.py` → `METRO_TEL_COL` |
+| Cambiar los estados del reporte filtrado                    | `src/config.py` → `EXPORT_FILTER_STATES` |
+| Cambiar los estados "prioritarios" de las métricas          | `src/config.py` → `PRIORITY_STATES` |
+| Agregar un nombre posible para la columna del vendedor      | `src/config.py` → `VENDOR_COLUMN_OPTIONS` |
+| Cambiar cómo se limpia un teléfono                          | `src/cleaning/phones.py`       |
+| Cambiar el orden o las reglas de BSUID / @usuario           | `src/cleaning/identity.py`     |
+| Cambiar los campos de Bitrix de BSUID / @usuario            | `src/config.py` → `LEAD_BSUID_FIELD`, `CONTACT_BSUID_FIELD`, etc. |
+| Agregar un portal nuevo                                     | `src/loaders.py` → `load_portals`, el formulario en `static/index.html` y `src/api/dependencies.py` |
 
 ---
 
-## Instrucciones de Ejecución (Desarrollo y Local)
+## Ejecución Local
 
-Si un analista de soporte técnico, sistemas o desarrollador necesita levantar el servidor, estos son los pasos a seguir:
-
-1.  **Instalar un Entorno Virtual (Opcional pero recomendado)**
+1. **Crear y activar un entorno virtual** (recomendado)
     ```bash
     python -m venv venv
     venv\Scripts\activate
     ```
-2.  **Instalar Dependencias**
-    Asegúrate de instalar los requerimientos como `fastapi`, `uvicorn`, `pandas`, `openpyxl` y `python-multipart`.
+2. **Instalar dependencias**
     ```bash
     pip install -r requirements.txt
     ```
-3.  **Ejecutar el Servidor Localmente**
+3. **Levantar el servidor** (desde la raíz del proyecto)
     ```bash
     uvicorn main:app --reload
     ```
-4.  El proyecto será visible inmediatamente abriendo un navegador web en:
-    👉 `http://127.0.0.1:8000`
+4. Abrir en el navegador: 👉 `http://127.0.0.1:8000`
+
+---
+
+## API de Bitrix
+
+### Configuración
+
+1. Copia `.env.example` como `.env` en la raíz del proyecto.
+2. En `BITRIX_WEBHOOK_URL` pega la URL del webhook entrante de Bitrix24 (`https://<portal>.bitrix24.es/rest/<usuario>/<token>/`).
+3. Reinicia el servidor. En la pantalla aparece "API de Bitrix configurada".
+
+El webhook necesita el permiso **CRM**. Para mostrar el **nombre del vendedor**, también necesita el permiso **Usuarios** (`user_brief`). Sin ese permiso, la columna Vendedor muestra `Usuario <ID>`.
+
+> El token del webhook da acceso al CRM. Guárdalo solo en `.env` (ya está en `.gitignore`) y no lo pegues en el código.
+
+### Cómo funciona
+
+* **Archivo primero:** si se sube el archivo de Bitrix Prospectos o Contactos, se usa ese archivo. Si no, se consulta la API.
+* **Qué se descarga:** los prospectos (`crm.lead.list`) que tienen teléfono, BSUID o @usuario, y los contactos (`crm.contact.list`) con teléfono. Todos los contactos con BSUID o @usuario también tienen teléfono. De cada prospecto se toma teléfono, BSUID, @usuario, fecha de creación (hora de Colombia) y responsable. De cada contacto se toma el ID, `UF_CRM_TE0`, todos sus teléfonos, BSUID y @usuario. Los IDs de los campos personalizados están en `src/config.py`.
+* **Velocidad:** se usan lotes de 2.500 registros por petición. La primera descarga completa tarda unos 2 minutos (≈30.000 prospectos y ≈100.000 contactos con teléfono, octubre de 2026).
+* **Caché:** los datos se guardan en memoria durante `BITRIX_CACHE_MINUTES` (30 por defecto). La vista previa y las descargas de Excel reutilizan la caché. Para forzar datos frescos, marca "Volver a consultar Bitrix" antes de "Ver Preview". Reiniciar el servidor también borra la caché.
+* **Estado:** `GET /bitrix/status` indica si la API está configurada y cuántos registros hay en caché. El avance de cada descarga se ve en la consola de uvicorn.
+
+### Validar la integración con datos reales
+
+```bash
+python -m scripts.validar_bitrix "C:\ruta\exportacion_palomma.xlsx"
+```
+
+El script descarga Bitrix con el mismo código de la app, ejecuta la comparación Palomma vs Bitrix y la contrasta con el `ID CRM` que Palomma guarda de cada registro (el prospecto que Palomma creó en Bitrix). Revisa:
+
+1. Que la descarga esté completa y sin IDs repetidos.
+2. Cuántos registros de Bitrix tienen teléfono, BSUID y @usuario.
+3. El resultado de la app, incluido con qué dato encontró a cada persona.
+4. Para cada `ID CRM`, si el prospecto existe y si coincide con Palomma, con la misma regla de la app: teléfono; si no hay teléfono, @usuario y luego BSUID.
+
+El reporte muestra **solo conteos e IDs de registro**, nunca teléfonos, BSUID, usuarios ni nombres, así que se puede compartir.
+
+### BSUID e IDs de WhatsApp
+
+Los clientes que escriben por WhatsApp sin mostrar su número se identifican con un BSUID tipo `CO.1234567890123456`. Bitrix a veces también lo guarda en el teléfono del contacto como `+CO.1234…`. La limpieza de teléfonos lo descarta como teléfono, porque no es un número, y la app lo usa como última opción de cruce para registros sin teléfono.
+
+---
+
+## Pruebas
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Las pruebas crean archivos de ejemplo (con teléfonos vacíos, notación científica, prefijo 57, HTML de Bitrix, etc.) y verifican la limpieza, cada fuente y los tres endpoints.
+
+### Problema conocido
+
+Los teléfonos escritos con separadores (`300 123 4567`, `300-123-4567`, `(604) 123 4567`) se descartan en la limpieza. Está marcado en `tests/test_phones.py` como pendiente.
+
+---
+
+## Endpoints
+
+| Método y ruta | Uso |
+|---|---|
+| `GET /` | Página principal |
+| `GET /bitrix/status` | Si la API de Bitrix está configurada y qué datos hay en caché |
+| `POST /api/comparar` | Ejecuta la comparación y devuelve el resultado completo (columnas + filas) y las métricas |
+| `POST /api/exportar` | Recibe las filas que se ven en pantalla y devuelve el Excel |
+| `POST /process-preview`, `/process-excel`, `/process-excel-filtered` | Endpoints anteriores, se mantienen por compatibilidad |
+
+La columna **Resultado** clasifica cada registro:
+
+* **Palomma contra Bitrix:** En prospectos y contactos / Solo en contactos / Solo en prospectos / No está en el CRM. La columna **Prioritario** marca a quienes no están en el CRM y están en Pre-cita o Redirección humano.
+* **Portales:** En Palomma y Bitrix / Solo en Palomma / Solo en Bitrix / Nuevo.

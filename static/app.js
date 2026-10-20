@@ -1,254 +1,163 @@
-const API = ""; // mismo dominio
+// =====================================================
+// Comparador de datos: punto de entrada del frontend
+//   js/form.js     panel de carga (modo y archivos)
+//   js/summary.js  frase de resultado, barra y hallazgos
+//   js/table.js    tabla con filtros, orden y paginación
+//   js/api.js      llamadas al servidor
+// =====================================================
 
-const form = document.getElementById("form");
-const tabla = document.getElementById("tabla");
-const loader = document.getElementById("loader");
-const status = document.getElementById("status");
+import { bitrixStatus, compare, exportExcel } from "./js/api.js";
+import { h, num, today } from "./js/dom.js";
+import { UploadForm } from "./js/form.js";
+import { MODES } from "./js/modes.js";
+import { highlightResult, renderSummary } from "./js/summary.js";
+import { ResultsTable } from "./js/table.js";
 
-function getFormData() {
-    const formData = new FormData();
-    const modo = document.querySelector('input[name="modo_comparacion"]:checked').value;
-    
-    formData.append("modo", modo);
+const views = {
+    empty: document.getElementById("view-empty"),
+    loading: document.getElementById("view-loading"),
+    results: document.getElementById("view-results"),
+};
+const refreshBitrix = document.getElementById("actualizar_bitrix");
+const compareButton = document.getElementById("btn-compare");
 
-    if (modo === "completo") {
-        formData.append("ciencuadras", document.getElementById("ciencuadras").files[0]);
-        formData.append("fincaraiz", document.getElementById("fincaraiz").files[0]);
-        formData.append("metro", document.getElementById("metro").files[0]);
-        formData.append("web", document.getElementById("web").files[0]);
-    }
+const form = new UploadForm();
+const table = new ResultsTable((filters) => highlightResult(filters.priority ? null : filters.result));
+let lastResult = null;
+let bitrixCache = null;
 
-    formData.append("palomma", document.getElementById("palomma").files[0]);
-    formData.append("bitrix", document.getElementById("bitrix").files[0]);
-    if (document.getElementById("bitrix_contactos").files.length > 0) {
-        formData.append("bitrix_contactos", document.getElementById("bitrix_contactos").files[0]);
-    }
-
-    return formData;
+// =========================
+// VISTAS Y AVISOS
+// =========================
+function show(view) {
+    for (const [name, element] of Object.entries(views)) element.hidden = name !== view;
 }
 
-form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+function toast(message, tone = "miss") {
+    const close = h("button", { type: "button", "aria-label": "Cerrar aviso" }, "×");
+    const item = h("div", { class: "toast", "data-tone": tone }, h("span", {}, message), close);
+    close.addEventListener("click", () => item.remove());
+    document.getElementById("toasts").append(item);
+    setTimeout(() => item.remove(), tone === "miss" ? 12000 : 5000);
+}
 
-    loader.style.display = "block";
-    tabla.innerHTML = "";
-    status.textContent = "";
+// =========================
+// ESTADO DE BITRIX
+// =========================
+async function loadBitrixStatus() {
+    const pill = document.getElementById("bitrix-pill");
+    const pillText = document.getElementById("bitrix-pill-text");
+    const box = document.getElementById("bitrix-box");
+    const cache = document.getElementById("bitrix-cache");
 
     try {
-        const res = await fetch(API + "/process-preview", {
-            method: "POST",
-            body: getFormData()
-        });
+        const status = await bitrixStatus();
+        form.setApiConfigured(Boolean(status.configurado));
+        bitrixCache = status;
+        box.hidden = !status.configurado;
+        const p = status.prospectos;
+        const c = status.contactos;
+        pill.dataset.state = status.configurado ? "ok" : "off";
+        pillText.textContent = !status.configurado ? "Bitrix sin API: sube los archivos"
+            : p || c ? `Bitrix por API, datos de las ${(p || c).actualizado.slice(11)}`
+                : "Bitrix por API";
 
-        const data = await res.json();
-
-        if (!res.ok || data.success === false) {
-            throw new Error(data.error || "Error procesando datos");
+        if (status.configurado) {
+            cache.textContent = p || c
+                ? `Datos de Bitrix guardados a las ${(p || c).actualizado.slice(11)}: ${num(p?.filas ?? 0)} prospectos y ${num(c?.filas ?? 0)} contactos. Se reutilizan durante ${status.cache_minutos} minutos.`
+                : "Bitrix todavía no se ha consultado. La primera comparación lo descarga.";
         }
-
-        renderMetrics(data.metrics);
-        renderTable(data.data);
-        status.textContent = "Preview generado correctamente";
-        status.className = "status success";
-
-    } catch (err) {
-        status.textContent = err.message;
-        status.className = "status error";
+    } catch {
+        form.setApiConfigured(false);
+        pill.dataset.state = "off";
+        pillText.textContent = "No se pudo comprobar Bitrix";
     }
+}
 
-    loader.style.display = "none";
-});
+// =========================
+// COMPARAR
+// =========================
+function startLoading() {
+    const usesApi = form.usesBitrixApi();
+    const cold = usesApi && (refreshBitrix.checked || !bitrixCache?.prospectos);
+    const title = document.getElementById("loading-title");
+    const text = document.getElementById("loading-text");
+    const started = Date.now();
 
-function renderMetrics(metrics) {
-    const div = document.getElementById("metricas");
-    div.innerHTML = ""; // Limpia el contenido
+    title.textContent = cold ? "Descargando datos de Bitrix…" : "Comparando…";
+    const update = () => {
+        const seconds = Math.round((Date.now() - started) / 1000);
+        const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+        text.textContent = cold
+            ? `Se traen todos los prospectos y contactos; suele tardar entre 1 y 2 minutos. Tiempo: ${elapsed}`
+            : `Tiempo: ${elapsed}`;
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    show("loading");
+    compareButton.disabled = true;
+    return () => {
+        clearInterval(timer);
+        compareButton.disabled = false;
+    };
+}
 
-    if (metrics.total_palomma !== undefined) {
-        // MODO PB
-        const tpl = document.getElementById("template-metricas-pb").content.cloneNode(true);
-        tpl.querySelector(".val-total-palomma").textContent = metrics.total_palomma;
-        tpl.querySelector(".val-en-prospectos").textContent = metrics.en_prospectos;
-        tpl.querySelector(".val-en-contactos").textContent = metrics.en_contactos;
-        tpl.querySelector(".val-en-ambos").textContent = metrics.en_ambos;
-        tpl.querySelector(".val-no-crm").textContent = metrics.no_crm;
-        div.appendChild(tpl);
+async function handleCompare(event) {
+    event.preventDefault();
+    const missing = form.missingFiles();
+    if (missing.length) {
+        toast(`Falta cargar: ${missing.join(", ")}.`);
         return;
     }
 
-    // ORIGINAL (MODO COMPLETO)
-    const tplGlobal = document.getElementById("template-metricas-global").content.cloneNode(true);
-    tplGlobal.querySelector(".val-total").textContent = metrics.total_externos;
-    tplGlobal.querySelector(".val-palomma").textContent = metrics.coinciden_palomma;
-    tplGlobal.querySelector(".val-bitrix").textContent = metrics.coinciden_bitrix;
-    tplGlobal.querySelector(".val-ambos").textContent = metrics.coinciden_ambos;
-    tplGlobal.querySelector(".val-solo-ext").textContent = metrics.solo_externos;
-    div.appendChild(tplGlobal);
-
-    if (metrics.desglose_origen) {
-        const tplDesgloseCont = document.getElementById("template-desglose").content.cloneNode(true);
-        const grid = tplDesgloseCont.querySelector(".grid-metricas");
-        
-        for (const [origen, data] of Object.entries(metrics.desglose_origen)) {
-            const card = document.getElementById("template-card-desglose").content.cloneNode(true);
-            card.querySelector(".card-title").textContent = origen;
-            card.querySelector(".val-totales").textContent = data.total;
-            card.querySelector(".val-palomma").textContent = data.coinciden_palomma;
-            card.querySelector(".val-bitrix").textContent = data.coinciden_bitrix;
-            card.querySelector(".val-solos").textContent = data.solo_externos;
-            grid.appendChild(card);
-        }
-        div.appendChild(tplDesgloseCont);
-    }
-
-    if (metrics.estados_palomma && Object.keys(metrics.estados_palomma).length > 0) {
-        const tplEstadosCont = document.getElementById("template-estados").content.cloneNode(true);
-        const grid = tplEstadosCont.querySelector(".grid-metricas");
-
-        for (const [estado, count] of Object.entries(metrics.estados_palomma)) {
-            const card = document.getElementById("template-card-estado").content.cloneNode(true);
-            card.querySelector(".estado-nombre").textContent = estado;
-            card.querySelector(".estado-count").textContent = count;
-            grid.appendChild(card);
-        }
-        div.appendChild(tplEstadosCont);
-    }
-}
-
-function renderTable(data) {
-    if (!data || data.length === 0) return;
-
-    const headers = Object.keys(data[0]);
-
-    const thead = document.createElement("thead");
-    const trHead = document.createElement("tr");
-    headers.forEach(h => {
-        const th = document.createElement("th");
-        th.textContent = h === "Prospecto" ? "Vendedor" : h;
-        trHead.appendChild(th);
-    });
-    thead.appendChild(trHead);
-
-    const tbody = document.createElement("tbody");
-    data.forEach(row => {
-        const tr = document.createElement("tr");
-        headers.forEach(h => {
-            const td = document.createElement("td");
-            td.textContent = row[h] ?? "";
-            tr.appendChild(td);
-        });
-        tbody.appendChild(tr);
-    });
-
-    tabla.innerHTML = "";
-    tabla.appendChild(thead);
-    tabla.appendChild(tbody);
-}
-
-async function downloadExcel() {
-    cerrarModalDescargas();
-    loader.style.display = "block";
-
+    const stop = startLoading();
     try {
-        const res = await fetch(API + "/process-excel", {
-            method: "POST",
-            body: getFormData()
-        });
-
-        if (!res.ok) throw new Error("Error descargando archivo");
-
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "resultado.xlsx";
-        a.click();
-
-    } catch (err) {
-        status.textContent = err.message;
-        status.className = "status error";
+        lastResult = await compare(form.formData(refreshBitrix.checked));
+        document.getElementById("toasts").replaceChildren();   // los avisos anteriores ya no aplican
+        renderSummary(lastResult, { filter: applyFilter });
+        table.load(lastResult);
+        show("results");
+        refreshBitrix.checked = false;
+    } catch (error) {
+        show(lastResult ? "results" : "empty");
+        toast(error.message);
+    } finally {
+        stop();
+        loadBitrixStatus();
     }
-
-    loader.style.display = "none";
 }
 
-async function downloadFilteredExcel() {
-    cerrarModalDescargas();
-    loader.style.display = "block";
+/** Aplica filtros desde el resumen y lleva la vista a la tabla. */
+function applyFilter(patch) {
+    if (patch.secondary !== undefined) document.getElementById("filter-secondary").value = patch.secondary;
+    table.setFilters({ states: new Set(), secondary: "", ...patch });
+    document.querySelector(".table-area").scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
+// =========================
+// DESCARGAS
+// =========================
+async function download(rows, label) {
+    if (!rows.length) return toast("No hay filas para descargar con estos filtros.", "warn");
+    const prefix = MODES[lastResult.modo].exportPrefix;
     try {
-        const res = await fetch(API + "/process-excel-filtered", {
-            method: "POST",
-            body: getFormData()
-        });
-
-        if (!res.ok) {
-            const text = await res.text();
-            console.error(text);
-            throw new Error("Error descargando archivo");
-        }
-
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "resultado_filtrado.xlsx";
-        a.click();
-
-    } catch (err) {
-        status.textContent = err.message;
-        status.className = "status error";
+        const file = await exportExcel(`${prefix}_${label}_${today()}`, lastResult.columnas, rows);
+        toast(`Descargado ${file} (${num(rows.length)} filas).`, "ok");
+    } catch (error) {
+        toast(error.message);
     }
-
-    loader.style.display = "none";
 }
 
-// CONTROL DE MODAL
-function abrirModalDescargas() {
-    document.getElementById("modalDescargas").classList.add("active");
-}
+document.getElementById("btn-export-view").addEventListener("click", () => download(table.visibleRows(), table.describeFilters()));
+document.getElementById("btn-export-all").addEventListener("click", () => download(lastResult.filas, "Todo"));
 
-function cerrarModalDescargas() {
-    document.getElementById("modalDescargas").classList.remove("active");
-}
-
-// Cerrar modal al darle clic afuera
-window.addEventListener("click", function(event) {
-    const modal = document.getElementById("modalDescargas");
-    if (event.target === modal) {
-        cerrarModalDescargas();
-    }
-});
-
-// CAMBIO DE MODO
-function toggleModo() {
-    const modo = document.querySelector('input[name="modo_comparacion"]:checked').value;
-    const portalesFields = document.querySelectorAll('.portal-field');
-    const contactosField = document.querySelector('.bitrix-contactos-field');
-    
-    portalesFields.forEach(field => {
-        field.style.display = modo === "palomma_bitrix" ? "none" : "flex";
-        const input = field.querySelector('input');
-        if (modo === "palomma_bitrix") {
-            input.removeAttribute("required");
-        } else {
-            input.setAttribute("required", "required");
-        }
-    });
-
-    if (modo === "palomma_bitrix") {
-        if(contactosField) contactosField.style.display = "flex";
-    } else {
-        if(contactosField) {
-            contactosField.style.display = "none";
-            document.getElementById("bitrix_contactos").value = "";
-        }
-    }
-
-    // Limpiar resultados anteriores para evitar confusión
-    document.getElementById("tabla").innerHTML = "";
-    document.getElementById("metricas").innerHTML = "";
-    document.getElementById("status").textContent = "";
-    document.getElementById("status").className = "status";
-}
+// =========================
+// INICIO
+// =========================
+form.form.addEventListener("submit", handleCompare);
+form.onModeChange = () => {
+    // Un resultado de otro modo ya no corresponde a lo que se va a cargar
+    lastResult = null;
+    show("empty");
+};
+loadBitrixStatus();

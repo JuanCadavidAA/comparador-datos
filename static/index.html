@@ -3,207 +3,150 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Comparador de Datos - Alberto Álvarez</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Comparador de datos | Alberto Álvarez</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap">
     <link rel="stylesheet" href="/static/styles.css">
+    <link rel="icon" href="/static/logo.png">
+</head>
 
 <body>
-
-    <header>
-        <div class="title">
-            <img src="/static/logo.png" alt="logo">
-            <h1>Comparador de Datos</h1>
+    <header class="topbar">
+        <div class="brand">
+            <img src="/static/logo.png" alt="Alberto Álvarez S.A.">
+            <span class="brand-name">Comparador de datos</span>
         </div>
-        <span>Alberto Álvarez S.A.</span>
+        <div class="bitrix-pill" id="bitrix-pill" data-state="unknown">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="bitrix-pill-text">Comprobando Bitrix…</span>
+        </div>
     </header>
 
-    <div class="container">
+    <div class="layout">
 
-        <div class="card">
+        <!-- ===================== PANEL DE CARGA ===================== -->
+        <aside class="panel" aria-label="Configuración de la comparación">
+            <form id="form" novalidate>
 
-            <div class="section-title">Carga de Archivos</div>
+                <fieldset class="block">
+                    <legend class="block-title">Qué quieres comparar</legend>
+                    <div class="mode-switch" role="radiogroup">
+                        <label class="mode-option">
+                            <input type="radio" name="modo" value="palomma_bitrix" checked>
+                            <span class="mode-name">Palomma contra Bitrix</span>
+                            <span class="mode-help">Quién de Palomma falta en el CRM</span>
+                        </label>
+                        <label class="mode-option">
+                            <input type="radio" name="modo" value="completo">
+                            <span class="mode-name">Portales contra Palomma y Bitrix</span>
+                            <span class="mode-help">Qué leads de los portales son nuevos</span>
+                        </label>
+                    </div>
+                </fieldset>
 
-            <form id="form">
+                <fieldset class="block">
+                    <legend class="block-title">Archivos</legend>
+                    <div class="slots">
+                        <div class="slot" data-modes="completo" data-input="ciencuadras" data-required></div>
+                        <div class="slot" data-modes="completo" data-input="fincaraiz" data-required></div>
+                        <div class="slot" data-modes="completo" data-input="metro" data-required></div>
+                        <div class="slot" data-modes="completo" data-input="web" data-required></div>
+                        <div class="slot" data-modes="palomma_bitrix completo" data-input="palomma" data-required></div>
+                        <div class="slot" data-modes="palomma_bitrix completo" data-input="bitrix" data-api></div>
+                        <div class="slot" data-modes="palomma_bitrix" data-input="bitrix_contactos" data-api></div>
+                    </div>
+                </fieldset>
 
-                <div class="mode-selector" style="margin-bottom: 20px; text-align: center; background: #f8f9fa; padding: 15px; border-radius: 8px; border: 1px solid #eaeaea;">
-                    <label style="margin-right: 20px; font-size: 15px; color: var(--text); cursor: pointer; font-weight: 500;">
-                        <input type="radio" name="modo_comparacion" value="completo" checked onchange="toggleModo()"> Comparación Completa (Portales + Internos)
+                <div class="block bitrix-box" id="bitrix-box" hidden>
+                    <p class="bitrix-cache" id="bitrix-cache"></p>
+                    <label class="check">
+                        <input type="checkbox" id="actualizar_bitrix">
+                        <span>Volver a consultar Bitrix (ignorar la copia guardada)</span>
                     </label>
-                    <label style="font-size: 15px; color: var(--text); cursor: pointer; font-weight: 500;">
-                        <input type="radio" name="modo_comparacion" value="palomma_bitrix" onchange="toggleModo()"> Solo Palomma vs Bitrix
-                    </label>
                 </div>
 
-                <div class="grid">
-                    <div class="field portal-field">
-                        <label>Ciencuadras</label>
-                        <input type="file" id="ciencuadras" name="ciencuadras" required>
-                    </div>
-
-                    <div class="field portal-field">
-                        <label>FincaRaíz</label>
-                        <input type="file" id="fincaraiz" name="fincaraiz" required>
-                    </div>
-
-                    <div class="field portal-field">
-                        <label>Metrocuadrado</label>
-                        <input type="file" id="metro" name="metro" required>
-                    </div>
-
-                    <div class="field portal-field">
-                        <label>Página Web</label>
-                        <input type="file" id="web" name="web" required>
-                    </div>
-
-                    <div class="field">
-                        <label>Palomma</label>
-                        <input type="file" id="palomma" name="palomma" required>
-                    </div>
-
-                    <div class="field">
-                        <label>Bitrix Prospectos</label>
-                        <input type="file" id="bitrix" name="bitrix" required>
-                    </div>
-
-                    <div class="field bitrix-contactos-field" style="display: none;">
-                        <label>Bitrix Contactos</label>
-                        <input type="file" id="bitrix_contactos" name="bitrix_contactos">
-                    </div>
-                </div>
-
-                <div class="actions">
-                    <button type="submit" class="btn-primary">Ver Preview</button>
-                    <button type="button" onclick="abrirModalDescargas()" class="btn-secondary">Descargar
-                        Reportes</button>
-                </div>
-
+                <button type="submit" class="btn btn-primary btn-block" id="btn-compare">Comparar</button>
             </form>
+        </aside>
 
-            <div class="loader" id="loader">Procesando archivos...</div>
-            <div id="status" class="status"></div>
+        <!-- ===================== ESPACIO DE TRABAJO ===================== -->
+        <main class="workspace" id="workspace" aria-live="polite">
 
-            <div class="table-container">
-                <div id="metricas" class="metricas"></div>
-                <table id="tabla"></table>
-            </div>
+            <!-- Antes de comparar -->
+            <section class="empty" id="view-empty">
+                <h1 class="empty-title">Encuentra quién falta en el CRM</h1>
+                <p class="empty-text">Carga la exportación de Palomma y compárala con Bitrix. Los datos de Bitrix se
+                    traen por API, así que no necesitas exportarlos.</p>
+                <ol class="steps">
+                    <li><span><strong>Elige qué comparar.</strong> Palomma contra Bitrix, o los portales contra ambos.</span></li>
+                    <li><span><strong>Carga los archivos</strong> en el panel de la izquierda. Puedes arrastrarlos.</span></li>
+                    <li><span><strong>Revisa y filtra</strong> el resultado en pantalla, y descarga solo lo que necesitas.</span></li>
+                </ol>
+            </section>
 
-        </div>
+            <!-- Mientras compara -->
+            <section class="loading" id="view-loading" hidden>
+                <div class="progress" aria-hidden="true"><span></span></div>
+                <p class="loading-title" id="loading-title">Comparando…</p>
+                <p class="loading-text" id="loading-text"></p>
+            </section>
 
+            <!-- Resultado -->
+            <section class="results" id="view-results" hidden>
+                <div class="summary" id="summary"></div>
+                <div class="insights" id="insights"></div>
+
+                <section class="table-area" aria-labelledby="table-title">
+                    <div class="table-head">
+                        <h2 id="table-title" class="section-title">Detalle</h2>
+                        <div class="exports">
+                            <button type="button" class="btn btn-quiet" id="btn-export-all">Descargar todo</button>
+                            <button type="button" class="btn btn-secondary" id="btn-export-view">Descargar esta vista</button>
+                        </div>
+                    </div>
+
+                    <div class="filters" id="filters">
+                        <div class="chips" id="chips" role="toolbar" aria-label="Filtrar por resultado"></div>
+                        <div class="filter-row">
+                            <label class="search">
+                                <span class="sr-only">Buscar</span>
+                                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 3a5.5 5.5 0 0 1 4.38 8.83l3.65 3.64-1.06 1.06-3.64-3.65A5.5 5.5 0 1 1 8.5 3Zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg>
+                                <input type="search" id="search" placeholder="Buscar teléfono, usuario, vendedor…" autocomplete="off">
+                            </label>
+                            <details class="dropdown" id="filter-estado">
+                                <summary class="btn btn-quiet">Estado en Palomma <span class="badge-count" id="estado-count" hidden></span></summary>
+                                <div class="dropdown-panel">
+                                    <button type="button" class="link" id="preset-estados">Pre-cita, Redirección e Inactivo</button>
+                                    <div class="checklist" id="estado-options"></div>
+                                </div>
+                            </details>
+                            <label class="select" id="filter-secondary-wrap">
+                                <span class="sr-only" id="filter-secondary-label">Filtro</span>
+                                <select id="filter-secondary"></select>
+                            </label>
+                            <button type="button" class="link" id="btn-clear" hidden>Quitar filtros</button>
+                        </div>
+                    </div>
+
+                    <p class="table-count" id="table-count"></p>
+                    <div class="table-scroll">
+                        <table class="grid" id="grid"></table>
+                    </div>
+                    <div class="table-empty" id="table-empty" hidden>
+                        <p>Ningún registro coincide con estos filtros.</p>
+                        <button type="button" class="btn btn-quiet" id="btn-clear-empty">Quitar filtros</button>
+                    </div>
+                    <nav class="pager" id="pager" aria-label="Páginas"></nav>
+                </section>
+            </section>
+        </main>
     </div>
 
-    <!-- MODAL DE DESCARGAS -->
-    <div class="modal-overlay" id="modalDescargas">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>Opciones de Descarga</h2>
-                <button class="close-btn" onclick="cerrarModalDescargas()">&times;</button>
-            </div>
+    <div class="toasts" id="toasts" role="alert" aria-live="assertive"></div>
 
-            <div class="report-options">
-                <button class="report-card" type="button" onclick="downloadExcel()">
-                    <div class="report-card-icon">📊</div>
-                    <div class="report-card-text">
-                        <h3>Reporte General (Portales)</h3>
-                        <p>Descarga la tabla completa cruzando todos los teléfonos encontrados en los portales externos.
-                        </p>
-                    </div>
-                </button>
-
-                <button class="report-card" type="button" onclick="downloadFilteredExcel()">
-                    <div class="report-card-icon">📋</div>
-                    <div class="report-card-text">
-                        <h3>Reporte Estados Palomma</h3>
-                        <p>Filtra específicamente por los estados especiales (Pre-cita, Redirección, Inactivo).</p>
-                    </div>
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- TEMPLATES PARA CARGAS DINÁMICAS (JS) -->
-    <template id="template-metricas-pb">
-        <div class="section-title" style="margin-top:20px; border-bottom:1px solid #eee; padding-bottom:10px;">Resumen Palomma vs CRM</div>
-        <div class="grid-metricas">
-            <div class="card-metrica" style="border-left: 5px solid #6c757d;">
-                <span>Total Palomma</span>
-                <h2 class="val-total-palomma">-</h2>
-            </div>
-            <div class="card-metrica" style="border-left: 5px solid #17a2b8;">
-                <span>En Bitrix Prospectos</span>
-                <h2 class="val-en-prospectos">-</h2>
-            </div>
-            <div class="card-metrica" style="border-left: 5px solid #007bff;">
-                <span>En Bitrix Contactos</span>
-                <h2 class="val-en-contactos">-</h2>
-            </div>
-            <div class="card-metrica warning">
-                <span>En Ambos CRM</span>
-                <h2 class="val-en-ambos">-</h2>
-            </div>
-            <div class="card-metrica danger">
-                <span>Sin CRM Asignado</span>
-                <h2 class="val-no-crm">-</h2>
-            </div>
-        </div>
-    </template>
-
-    <template id="template-metricas-global">
-        <div class="section-title" style="margin-top:20px; border-bottom:1px solid #eee; padding-bottom:10px;">Resumen Global</div>
-        <div class="grid-metricas">
-            <div class="card-metrica">
-                <span>Portales +WEB</span>
-                <h2 class="val-total">-</h2>
-            </div>
-            <div class="card-metrica success">
-                <span>Coinciden con Palomma</span>
-                <h2 class="val-palomma">-</h2>
-            </div>
-            <div class="card-metrica info">
-                <span>Coinciden con Bitrix</span>
-                <h2 class="val-bitrix">-</h2>
-            </div>
-            <div class="card-metrica warning">
-                <span>Coinciden en ambos</span>
-                <h2 class="val-ambos">-</h2>
-            </div>
-            <div class="card-metrica danger">
-                <span>Solo en Portales +WEB</span>
-                <h2 class="val-solo-ext">-</h2>
-            </div>
-        </div>
-    </template>
-
-    <template id="template-desglose">
-        <div class="section-title" style="margin-top:20px; border-bottom:1px solid #eee; padding-bottom:10px;">Desempeño por Portal</div>
-        <div class="grid-metricas" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));"></div>
-    </template>
-
-    <template id="template-card-desglose">
-        <div class="card-metrica" style="border-top: 4px solid var(--primary);">
-            <span class="card-title" style="color:var(--primary); font-weight:bold; font-size:15px; margin-bottom:12px;"></span>
-            <div style="font-size:13px; text-align:left; line-height:1.8; color:#444;">
-                <div style="display:flex; justify-content:space-between;"><span>Totales:</span> <b class="val-totales"></b></div>
-                <div style="display:flex; justify-content:space-between;"><span>📍 Palomma:</span> <b class="val-palomma"></b></div>
-                <div style="display:flex; justify-content:space-between;"><span>📍 Bitrix:</span> <b class="val-bitrix"></b></div>
-                <div style="display:flex; justify-content:space-between; margin-top:5px; padding-top:5px; border-top:1px dashed #ccc;">
-                    <span style="color:#dc3545">⭐ Nuevos (Solos):</span> <b class="val-solos" style="color:#dc3545"></b>
-                </div>
-            </div>
-        </div>
-    </template>
-
-    <template id="template-estados">
-        <div class="section-title" style="margin-top:20px; border-bottom:1px solid #eee; padding-bottom:10px;">Estados en Palomma</div>
-        <div class="grid-metricas" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));"></div>
-    </template>
-
-    <template id="template-card-estado">
-        <div class="card-metrica" style="background:#f8f9fa;">
-            <span class="estado-nombre" style="font-size:12px; color:#555; height:32px; display:flex; align-items:center; justify-content:center;"></span>
-            <h2 class="estado-count" style="color:var(--primary);"></h2>
-        </div>
-    </template>
-
-    <script src="/static/app.js?v=3"></script>
+    <script type="module" src="/static/app.js"></script>
 </body>
 
 </html>

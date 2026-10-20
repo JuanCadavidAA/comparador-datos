@@ -1,0 +1,46 @@
+"""Utilidades para normalizar y encontrar columnas en los archivos de entrada."""
+
+
+def normalize_columns(df):
+    """Devuelve una copia con los nombres de columna en minúsculas y sin espacios en los extremos."""
+    df = df.copy()
+    df.columns = [str(col).strip().lower() for col in df.columns]
+    return df
+
+
+def detect_phone_column(df):
+    """
+    Busca la columna de teléfono: primero un nombre exacto ("telefono"/"teléfono"),
+    luego cualquier columna que empiece por "tel".
+    """
+    names = {col: str(col).strip().lower() for col in df.columns}
+
+    for col, name in names.items():
+        if name in ("telefono", "teléfono"):
+            return col
+
+    for col, name in names.items():
+        if name.startswith("tel"):
+            return col
+
+    return None
+
+
+def require_phone_column(df, source):
+    """Igual que detect_phone_column, pero lanza un error claro si no existe."""
+    col = detect_phone_column(df)
+    if col is None:
+        raise ValueError(f"No se encontró columna de teléfono en {source}")
+    return col
+
+
+def require_columns(df, columns, source):
+    """Lanza un error claro si al archivo le faltan columnas obligatorias."""
+    missing = [col for col in columns if col not in df.columns]
+    if missing:
+        raise ValueError(f"Al archivo de {source} le faltan las columnas: {', '.join(missing)}")
+
+
+def first_matching_column(df, options):
+    """Primera columna del DataFrame (en su orden) cuyo nombre esté en options."""
+    return next((col for col in df.columns if col in options), None)
