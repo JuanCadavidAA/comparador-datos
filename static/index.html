@@ -49,13 +49,13 @@
                 <fieldset class="block">
                     <legend class="block-title">Archivos</legend>
                     <div class="slots">
-                        <div class="slot" data-modes="completo" data-input="ciencuadras" data-required></div>
-                        <div class="slot" data-modes="completo" data-input="fincaraiz" data-required></div>
-                        <div class="slot" data-modes="completo" data-input="metro" data-required></div>
-                        <div class="slot" data-modes="completo" data-input="web" data-required></div>
+                        <div class="slot" data-modes="completo" data-input="ciencuadras" data-group="portales"></div>
+                        <div class="slot" data-modes="completo" data-input="fincaraiz" data-group="portales"></div>
+                        <div class="slot" data-modes="completo" data-input="metro" data-group="portales"></div>
+                        <div class="slot" data-modes="completo" data-input="web" data-group="portales"></div>
                         <div class="slot" data-modes="palomma_bitrix completo" data-input="palomma" data-required></div>
                         <div class="slot" data-modes="palomma_bitrix completo" data-input="bitrix" data-api></div>
-                        <div class="slot" data-modes="palomma_bitrix" data-input="bitrix_contactos" data-api></div>
+                        <div class="slot" data-modes="palomma_bitrix completo" data-input="bitrix_contactos" data-api></div>
                     </div>
                 </fieldset>
 
@@ -122,10 +122,7 @@
                                     <div class="checklist" id="estado-options"></div>
                                 </div>
                             </details>
-                            <label class="select" id="filter-secondary-wrap">
-                                <span class="sr-only" id="filter-secondary-label">Filtro</span>
-                                <select id="filter-secondary"></select>
-                            </label>
+                            <div class="selects" id="selects"></div>
                             <button type="button" class="link" id="btn-clear" hidden>Quitar filtros</button>
                         </div>
                     </div>

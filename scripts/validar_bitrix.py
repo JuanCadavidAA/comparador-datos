@@ -10,6 +10,10 @@ ningún teléfono, BSUID, usuario ni nombre de cliente.
 
 Uso (desde la raíz del proyecto):
     python -m scripts.validar_bitrix "C:\\ruta\\exportacion_palomma.xlsx"
+
+Opcional: validar también el modo de portales con los archivos de cada portal
+(nombres: ciencuadras, fincaraiz, metro, web):
+    python -m scripts.validar_bitrix "C:\\ruta\\palomma.xlsx" --portal metro="C:\\ruta\\contactos.xlsx"
 """
 
 import argparse
@@ -21,6 +25,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.cleaning.identity import KEY_BSUID, KEY_PHONE, KEY_PRIORITY, KEY_USERNAME, NORMALIZERS, allowed_keys
+from src.comparisons.full import run_full_comparison
 from src.comparisons.palomma_bitrix import run_palomma_bitrix_comparison
 from src.config import (
     BITRIX_WEBHOOK_URL,
@@ -31,10 +36,12 @@ from src.config import (
 )
 from src.integrations.bitrix_client import BitrixClient, BitrixError
 from src.integrations.bitrix_repository import contacts_to_frame, fetch_contacts, fetch_leads, leads_to_frame
+from src.loaders import load_portals
 from src.sources.bitrix import contacts_index, prospects_index
 from src.sources.palomma import process_palomma_identities
 
 MAX_EXAMPLES = 10
+PORTAL_NAMES = ("ciencuadras", "fincaraiz", "metro", "web")
 
 
 # =========================
@@ -256,11 +263,57 @@ def cross_check(df, all_leads, lead_frame, contact_frame):
 
 
 # =========================
+# 6. MODO PORTALES (opcional)
+# =========================
+class LocalFile:
+    """Archivo local con la misma forma que un archivo subido a la app (filename + file)."""
+
+    def __init__(self, path):
+        self.filename = Path(path).name
+        self.file = open(path, "rb")  # noqa: SIM115 - se cierra al terminar el proceso
+
+
+def parse_portals(values):
+    portals = {}
+    for value in values:
+        name, _, path = value.partition("=")
+        name, path = name.strip().lower(), path.strip().strip('"')
+        if name not in PORTAL_NAMES or not path:
+            sys.exit(f"--portal debe ser NOMBRE=ruta con NOMBRE en: {', '.join(PORTAL_NAMES)}  (recibido: {value})")
+        if not Path(path).is_file():
+            sys.exit(f"No existe el archivo del portal {name}: {path}")
+        portals[name] = LocalFile(path)
+    return portals
+
+
+def run_portals(portal_files, raw_palomma, lead_frame, contact_frame):
+    section("6. MODO PORTALES (portales vs Palomma y Bitrix)")
+    frames = load_portals(**portal_files)
+    _, metrics = run_full_comparison(frames, raw_palomma, lead_frame, contact_frame)
+    total = metrics["total_externos"]
+    line("Leads de portales (teléfonos válidos, sin repetir)", f"{total:>7,}")
+    line("Están en Palomma", pct(metrics["coinciden_palomma"], total))
+    line("Están en Bitrix", pct(metrics["coinciden_bitrix"], total))
+    line("En ambos", pct(metrics["coinciden_ambos"], total))
+    line("Solo en el portal (no llegaron a Palomma ni a Bitrix)", pct(metrics["solo_externos"], total))
+    print("  Encontrados en Palomma por:")
+    for key, count in metrics["palomma_encontrado_por"].items():
+        line(f"    {key}", pct(count, metrics["coinciden_palomma"]))
+    print("  Por portal:")
+    for portal, values in metrics["desglose_origen"].items():
+        line(f"    {portal}: en Palomma / en Bitrix / solo portal",
+             f"{values['coinciden_palomma']:>5,} / {values['coinciden_bitrix']:,} / {values['solo_externos']:,}"
+             f"  de {values['total']:,}")
+
+
+# =========================
 # MAIN
 # =========================
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("palomma", help="Ruta del Excel exportado de Palomma")
+    parser.add_argument("--portal", action="append", default=[], metavar="NOMBRE=RUTA",
+                        help="Archivo de un portal para validar también ese modo (se puede repetir)")
     args = parser.parse_args()
 
     if not BITRIX_WEBHOOK_URL:
@@ -268,6 +321,8 @@ def main():
     if not Path(args.palomma).is_file():
         sys.exit(f"No existe el archivo: {args.palomma}\n"
                  "Tip: escribe python -m scripts.validar_bitrix y arrastra el Excel a la terminal para pegar su ruta.")
+
+    portal_files = parse_portals(args.portal)
 
     print("Validación Bitrix vs Palomma  (solo conteos e IDs de registro, sin datos de clientes)")
     client = BitrixClient(BITRIX_WEBHOOK_URL)
@@ -278,6 +333,8 @@ def main():
     lead_frame, contact_frame = leads_to_frame(leads, users), contacts_to_frame(contacts)
     run_app(raw, lead_frame, contact_frame)
     cross_check(df, all_leads, lead_frame, contact_frame)
+    if portal_files:
+        run_portals(portal_files, raw, lead_frame, contact_frame)
     print("\nFin de la validación.")
 
 

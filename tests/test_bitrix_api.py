@@ -7,7 +7,7 @@ import pytest
 from src.integrations.bitrix_client import BitrixClient, BitrixError
 from src.cleaning.identity import KEY_BSUID, KEY_PHONE, KEY_USERNAME
 from src.integrations.bitrix_repository import BitrixRepository, contacts_to_frame, fetch_leads, leads_to_frame
-from src.sources.bitrix import contacts_index, process_bitrix_prospects, prospects_index
+from src.sources.bitrix import contacts_index, prospects_index
 
 
 # =========================
@@ -44,6 +44,10 @@ class FakeBitrix:
         if self.fail_with:
             return FakeResponse({"error": self.fail_with, "error_description": "sin permiso"}, 401)
 
+        if method == "crm.lead.fields":
+            return FakeResponse({"result": {"UF_CRM_1728934499": {"items": [
+                {"ID": "50", "VALUE": "Finca Raíz"}, {"ID": "51", "VALUE": "Ciencuadras"}]}}})
+
         if method == "user.get":
             if self.users is None:
                 return FakeResponse({"error": "insufficient_scope"}, 401)
@@ -68,9 +72,9 @@ def make_client(fake):
     return BitrixClient("https://x.bitrix24.es/rest/1/token/", session=fake, sleep=lambda s: None)
 
 
-def lead(i, phone="3001234567", user="7"):
+def lead(i, phone="3001234567", user="7", portal=None):
     return {"ID": str(i), "PHONE": [{"VALUE": phone, "VALUE_TYPE": "WORK"}],
-            "DATE_CREATE": "2026-10-20T18:02:27+03:00", "ASSIGNED_BY_ID": user}
+            "DATE_CREATE": "2026-10-20T18:02:27+03:00", "ASSIGNED_BY_ID": user, "UF_CRM_1728934499": portal}
 
 
 # =========================
@@ -107,12 +111,12 @@ def test_permission_error_is_reported():
 # =========================
 # CONVERSIÓN A DATAFRAME
 # =========================
-def test_leads_frame_works_with_prospects_processor():
+def test_leads_frame_works_with_prospects_index():
     leads = [lead(1, "+57 300 111 1111".replace(" ", ""), "7"), lead(2, "3002222222", "99")]
     frame = leads_to_frame(leads, {"7": "Carla Pérez"})
-    result = process_bitrix_prospects(frame)
+    result = prospects_index(frame)
 
-    assert result["clean_phone"].tolist() == ["3001111111", "3002222222"]
+    assert result["key"].tolist() == ["3001111111", "3002222222"]
     assert result["prospecto"].tolist() == ["Carla Pérez", "Usuario 99"]   # sin nombre -> ID
     assert result["created_in_bitrix"].iloc[0] == "2026-10-20 10:02:27"    # hora de Colombia
 
@@ -124,7 +128,7 @@ def test_lead_with_several_phones_gives_one_row_per_phone():
 
 def _ids(index, key_type):
     rows = index[index["key_type"] == key_type]
-    return dict(zip(rows["key"], rows.iloc[:, -1]))
+    return dict(zip(rows["key"], rows.iloc[:, -1], strict=True))
 
 
 def test_contacts_frame_works_with_contacts_index():
@@ -150,9 +154,9 @@ def test_whatsapp_only_lead_is_kept():
     frame = leads_to_frame([wa_lead], {"7": "Carla"})
     assert len(frame) == 1
     index = prospects_index(frame)
-    assert dict(zip(index["key_type"], index["key"])) == {KEY_BSUID: "CO.1111111111111111", KEY_USERNAME: "maria"}
+    assert dict(zip(index["key_type"], index["key"], strict=True)) == {KEY_BSUID: "CO.1111111111111111", KEY_USERNAME: "maria"}
     assert set(index["lead_id"]) == {"7"} and set(index["prospecto"]) == {"Carla"}
-    assert process_bitrix_prospects(frame).empty          # el modo completo (por teléfono) lo ignora
+    assert KEY_PHONE not in set(index["key_type"])          # no tiene teléfono: no entra por teléfono
 
 
 def test_fetch_leads_merges_filters_without_duplicates():
@@ -218,8 +222,8 @@ def test_preview_uses_api_when_no_bitrix_file(post_files, fake_api):
 def test_uploaded_file_takes_priority_over_api(post_files, fake_api):
     body = post_files("/process-preview", "completo",
                       ["ciencuadras", "fincaraiz", "metro", "web", "palomma", "bitrix"]).json()
-    assert body["metrics"]["fuente_bitrix"] == "Prospectos: archivo"
-    assert "batch" not in fake_api.calls
+    assert body["metrics"]["fuente_bitrix"].startswith("Prospectos: archivo")
+    assert "Contactos: API" in body["metrics"]["fuente_bitrix"]   # contactos sin archivo -> API
 
 
 def test_palomma_bitrix_mode_uses_api_for_prospects_and_contacts(post_files, fake_api):
@@ -245,3 +249,14 @@ def test_bitrix_failure_returns_502(post_files, monkeypatch):
     response = post_files("/process-preview", "palomma_bitrix", ["palomma"])
     assert response.status_code == 502
     assert "No se pudo consultar Bitrix" in response.json()["error"]
+
+
+# =========================
+# PORTAL / MEDIO
+# =========================
+def test_repository_translates_portal_list_ids():
+    fake = FakeBitrix([lead(1, portal="50"), lead(2, "3002222222", portal="99"), lead(3, "3003333333")],
+                      users=[{"ID": "7", "NAME": "Carla", "ACTIVE": True}])
+    frame = BitrixRepository(make_client(fake)).prospects()
+    portals = frame["Portal / Medio"].astype(object)
+    assert portals.where(portals.notna(), None).tolist() == ["Finca Raíz", "99", None]   # ID desconocido -> el ID

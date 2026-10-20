@@ -66,7 +66,8 @@ def run_comparison(request):
     else:
         portals = load_portals(request.ciencuadras, request.fincaraiz, request.metro, request.web)
         df_bitrix = _load_bitrix_prospects(request, sources)
-        result, metrics = run_full_comparison(portals, df_palomma, df_bitrix)
+        df_contacts = _load_bitrix_contacts(request, sources)
+        result, metrics = run_full_comparison(portals, df_palomma, df_bitrix, df_contacts)
 
     metrics["fuente_bitrix"] = " · ".join(sources)
     return result, metrics

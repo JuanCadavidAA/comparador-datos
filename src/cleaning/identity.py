@@ -9,6 +9,7 @@ Regla de negocio:
 """
 
 import re
+from collections import defaultdict
 
 import pandas as pd
 
@@ -59,16 +60,32 @@ def first_key(df, columns, key_type):
     return result.astype(object).where(result.notna(), None)
 
 
-def build_index(df, key_columns, info_columns):
+def first_value(df, columns):
+    """Por cada fila, el primer valor no vacío entre las columnas indicadas (texto tal cual)."""
+    result = pd.Series([None] * len(df), index=df.index, dtype=object)
+    for col in columns:
+        values = df[col].map(display_value).astype(object)
+        result = result.where(result.notna(), values)
+    return result.astype(object).where(result.notna(), None)
+
+
+def build_index(df, key_columns, info_columns, record_column=None, dedupe=True):
     """
     Tabla de búsqueda: una fila por (tipo de clave, clave) con la información del registro.
 
     key_columns: {KEY_PHONE: [...], KEY_BSUID: [...], KEY_USERNAME: [...]} -> columnas de df
                  donde buscar cada clave (en orden de prioridad).
     info_columns: columnas de df que se devuelven cuando hay coincidencia.
+    record_column: columna que identifica el registro (ID); agrupa todas las claves de un mismo registro.
     "valor" guarda el dato original de Bitrix con el que coincidió.
-    Si una clave aparece en varios registros, gana el primero (menor ID).
+    dedupe=True: si una clave aparece en varios registros, gana el primero (menor ID).
     """
+    if record_column and record_column in df.columns:
+        record = df[record_column].astype(object).where(df[record_column].notna(), None)
+        record = record.where(record.notna(), pd.Series([f"fila-{i}" for i in df.index], index=df.index))
+    else:
+        record = pd.Series([f"fila-{i}" for i in df.index], index=df.index)
+
     frames = []
     for key_type, columns in key_columns.items():
         normalize = NORMALIZERS[key_type]
@@ -77,13 +94,42 @@ def build_index(df, key_columns, info_columns):
             part["key_type"] = key_type
             part["key"] = df[col].map(normalize)
             part["valor"] = df[col].map(display_value)
+            part["record"] = record
             frames.append(part[part["key"].notna()])
 
-    columns = ["key_type", "key", "valor", *info_columns]
+    columns = ["key_type", "key", "valor", "record", *info_columns]
     if not frames:
         return pd.DataFrame(columns=columns)
-    index = pd.concat(frames, ignore_index=True)
-    return index.drop_duplicates(subset=["key_type", "key"])[columns]
+    index = pd.concat(frames, ignore_index=True)[columns]
+    return index.drop_duplicates(subset=["key_type", "key"]) if dedupe else index
+
+
+def dedupe_index(index):
+    """Deja una fila por (tipo de clave, clave): gana el primer registro."""
+    return index.drop_duplicates(subset=["key_type", "key"])
+
+
+def whatsapp_keys_by_phone(*indexes):
+    """
+    Puente teléfono -> identidad de WhatsApp, usando registros que tienen ambos datos.
+
+    Para cada teléfono, junta los @usuario y BSUID de todos los registros (prospectos o contactos
+    de Bitrix) que tienen ese teléfono. Recibe índices SIN deduplicar (build_index(..., dedupe=False)).
+    Devuelve {teléfono: {KEY_USERNAME: {...}, KEY_BSUID: {...}}}.
+    """
+    keys_by_record = defaultdict(lambda: defaultdict(set))
+    for n, index in enumerate(indexes):
+        for key_type, key, record in zip(index["key_type"], index["key"], index["record"], strict=True):
+            keys_by_record[(n, record)][key_type].add(key)
+
+    bridge = defaultdict(lambda: {KEY_USERNAME: set(), KEY_BSUID: set()})
+    for keys in keys_by_record.values():
+        if not (keys[KEY_USERNAME] or keys[KEY_BSUID]):
+            continue
+        for phone in keys[KEY_PHONE]:
+            bridge[phone][KEY_USERNAME] |= keys[KEY_USERNAME]
+            bridge[phone][KEY_BSUID] |= keys[KEY_BSUID]
+    return dict(bridge)
 
 
 def allowed_keys(row_keys):

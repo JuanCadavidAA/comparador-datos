@@ -104,3 +104,30 @@ def test_validation_report_classifies_every_case(tmp_path, capsys):
     assert metrics["coincidencias_por"] == {"Teléfono": 2, "BSUID": 2, "Usuario": 1}
     # El reporte no muestra teléfonos, BSUID ni usuarios
     assert not re.search(r"3\d{9}|CO\.\d|maria", out, re.IGNORECASE)
+
+
+def test_validation_report_portal_mode(tmp_path, capsys):
+    client = BitrixClient("https://x/rest/1/t/", session=FakeBitrixByMethod(LEADS, CONTACTS), sleep=lambda s: None)
+    leads, contacts, _, users = v.download(client)
+    raw, _ = v.load_palomma(palomma_file(tmp_path))
+    portal = tmp_path / "contactos.xlsx"
+    pd.DataFrame({"Nombre": ["Ana", "Luis"], "Teléfono": ["3001112233", "3209998877"]}).to_excel(portal, index=False)
+
+    files = v.parse_portals([f'metro="{portal}"'])
+    capsys.readouterr()
+    v.run_portals(files, raw, leads_to_frame(leads, users), contacts_to_frame(contacts))
+    out = capsys.readouterr().out
+
+    assert "6. MODO PORTALES" in out
+    assert re.search(r"Leads de portales.*\s2$", out, re.MULTILINE)
+    assert "Metrocuadrado: en Palomma / en Bitrix / solo portal" in out
+    assert not re.search(r"3\d{9}|CO\.\d|maria", out, re.IGNORECASE)
+
+
+def test_validation_portal_argument_errors(tmp_path):
+    import pytest
+
+    with pytest.raises(SystemExit, match="NOMBRE=ruta"):
+        v.parse_portals(["otro=x.xlsx"])
+    with pytest.raises(SystemExit, match="No existe el archivo"):
+        v.parse_portals([f"metro={tmp_path / 'no.xlsx'}"])

@@ -7,7 +7,7 @@ en un hilo aparte, así una consulta larga a Bitrix no bloquea al resto de usuar
 
 import re
 import unicodedata
-from typing import Any, List
+from typing import Any
 
 import pandas as pd
 from fastapi import APIRouter, Depends
@@ -45,8 +45,8 @@ def _excel_response(df, filename):
 class ExportRequest(BaseModel):
     """Filas que el usuario está viendo en pantalla (ya filtradas) para descargar en Excel."""
     nombre: str = "resultado"
-    columnas: List[str] = Field(..., min_length=1)
-    filas: List[List[Any]] = Field(..., max_length=MAX_EXPORT_ROWS)
+    columnas: list[str] = Field(..., min_length=1)
+    filas: list[list[Any]] = Field(..., max_length=MAX_EXPORT_ROWS)
 
 
 @router.get("/")

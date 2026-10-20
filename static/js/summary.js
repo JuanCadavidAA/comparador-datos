@@ -2,7 +2,7 @@
 // Todo se calcula desde las filas, así los números coinciden siempre con la tabla.
 
 import { clock, countBy, h, normalize, num, pct } from "./dom.js";
-import { MODES, MODE_PALOMMA_BITRIX } from "./modes.js";
+import { EMPTY, MODES, MODE_PALOMMA_BITRIX, stateTone } from "./modes.js";
 
 /**
  * data: { modo, metrics, columnas, filas }
@@ -83,7 +83,7 @@ function headline(ctx, actions) {
         sub = h("p", { class: "subline" },
             `${num(ctx.count("En Palomma y Bitrix"))} ya están en ambos sistemas, ${num(ctx.count("Solo en Palomma"))} solo en Palomma y ${num(ctx.count("Solo en Bitrix"))} solo en Bitrix. `,
             h("button", { type: "button", class: "link", onclick: () => actions.filter({ result: config.missing }) },
-                `Ver los ${num(missing)} nuevos`));
+                missing === 1 ? "Ver el que no está en ningún CRM" : `Ver los ${num(missing)} que no están en ningún CRM`));
     }
     return [title, sub];
 }
@@ -132,7 +132,7 @@ function palommaInsights(ctx, actions) {
         h("p", { class: "insight-note" }, "Teléfono primero; sin teléfono, @usuario y luego BSUID."),
         hbars(Object.entries(byKey).map(([key, count]) => ({
             label: keyLabel[key] || key, count, total: found, tone: "ok",
-            onclick: () => actions.filter({ secondary: key, result: null, priority: false }),
+            onclick: () => actions.filter({ selects: { found: key }, result: null, priority: false }),
         }))));
 
     const missingRows = ctx.rows.filter((row) => ctx.get(row, "Resultado") === ctx.config.missing);
@@ -144,11 +144,53 @@ function palommaInsights(ctx, actions) {
         h("p", { class: "insight-note" }, missingRows.length
             ? `Los ${num(missingRows.length)} que no están en el CRM.` : "No hay faltantes."),
         hbars(states.map(([state, count]) => ({
-            label: state, count, total: missingRows.length, tone: "miss",
+            label: state, count, total: missingRows.length, tone: stateTone(normalize(state)),
             onclick: () => actions.filter({ result: ctx.config.missing, priority: false, states: new Set([normalize(state)]) }),
         }))));
 
-    return [keys, byState];
+    const attribution = portalAttribution(ctx, actions);
+    return attribution ? [keys, byState, attribution] : [keys, byState];
+}
+
+/**
+ * ¿El portal llegó bien a Bitrix? Por cada origen de Palomma: cuántos están en el CRM y si su
+ * prospecto en Bitrix quedó con el mismo "Portal / Medio" (o, por ejemplo, como WhatsApp).
+ */
+function portalAttribution(ctx, actions) {
+    const items = ctx.metrics.atribucion_portal || [];
+    if (!items.length) return null;
+
+    const rows = items.map((item) => h("tr", {},
+        h("td", {}, h("button", {
+            type: "button", class: "link",
+            onclick: () => actions.filter({ selects: { origin: item.origen }, result: null, priority: false }),
+        }, item.origen)),
+        h("td", {}, num(item.personas)),
+        h("td", {}, `${num(item.en_crm)} (${pct(item.en_crm, item.personas)})`),
+        h("td", {}, item.con_prospecto
+            ? h("span", { class: "same-portal", "data-tone": item.mismo_portal / item.con_prospecto >= 0.8 ? "ok" : "warn" },
+                `${num(item.mismo_portal)} de ${num(item.con_prospecto)} (${pct(item.mismo_portal, item.con_prospecto)})`)
+            : h("span", { class: "muted" }, "Sin prospecto")),
+        h("td", { class: "portal-list" }, item.en_bitrix.map(([value, count], i) => [
+            i ? ", " : "",
+            h("button", {
+                type: "button", class: "link-quiet",
+                onclick: () => actions.filter({
+                    selects: { origin: item.origen, portal: value === "Sin dato" ? EMPTY : value }, result: null, priority: false,
+                }),
+            }, `${value} ${num(count)}`),
+        ]))));
+
+    return h("section", { class: "wide" },
+        h("h2", { class: "insight-title" }, "¿El portal llegó bien a Bitrix?"),
+        h("p", { class: "insight-note" },
+            "Origen según Palomma comparado con el \u201cPortal / Medio\u201d del prospecto en Bitrix. Haz clic en un valor para ver esas personas."),
+        h("div", { class: "mini-scroll" },
+            h("table", { class: "mini-table" },
+                h("thead", {}, h("tr", {},
+                    h("th", {}, "Origen en Palomma"), h("th", {}, "Personas"), h("th", {}, "En el CRM"),
+                    h("th", {}, "Mismo portal en Bitrix"), h("th", {}, "Cómo quedó en Bitrix"))),
+                h("tbody", {}, rows))));
 }
 
 // =========================
@@ -163,7 +205,7 @@ function fullInsights(ctx, actions) {
         const counts = countBy(portalRows, (row) => ctx.get(row, "Resultado"));
         const nuevos = counts.get(ctx.config.missing) || 0;
         return h("tr", {},
-            h("td", {}, h("button", { type: "button", class: "link", onclick: () => actions.filter({ secondary: portal, result: null }) }, portal)),
+            h("td", {}, h("button", { type: "button", class: "link", onclick: () => actions.filter({ selects: { portal }, result: null }) }, portal)),
             h("td", {}, num(portalRows.length)),
             h("td", {}, h("div", { class: "stack", role: "img",
                 "aria-label": results.map((r) => `${r.label}: ${counts.get(r.value) || 0}`).join(", ") },
@@ -173,9 +215,9 @@ function fullInsights(ctx, actions) {
 
     const byPortal = h("section", {},
         h("h2", { class: "insight-title" }, "Por portal"),
-        h("p", { class: "insight-note" }, "Leads únicos de cada portal y cuántos son nuevos."),
+        h("p", { class: "insight-note" }, "Leads únicos de cada portal y cuántos no están en ningún CRM."),
         h("table", { class: "mini-table" },
-            h("thead", {}, h("tr", {}, h("th", {}, "Portal"), h("th", {}, "Leads"), h("th", {}, "Composición"), h("th", {}, "Nuevos"))),
+            h("thead", {}, h("tr", {}, h("th", {}, "Portal"), h("th", {}, "Leads"), h("th", {}, "Composición"), h("th", {}, "En ningún CRM"))),
             h("tbody", {}, rows)));
 
     const states = Object.entries(ctx.metrics.estados_palomma || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
@@ -184,11 +226,24 @@ function fullInsights(ctx, actions) {
         h("h2", { class: "insight-title" }, "Estado en Palomma de los que ya están"),
         h("p", { class: "insight-note" }, `${num(inPalomma)} leads de los portales ya existen en Palomma.`),
         hbars(states.map(([state, count]) => ({
-            label: state, count, total: inPalomma, tone: "ok",
+            label: state, count, total: inPalomma, tone: stateTone(normalize(state)),
             onclick: () => actions.filter({ states: new Set([normalize(state)]), result: null }),
         }))));
 
-    return [byPortal, byState];
+    const found = ctx.metrics.palomma_encontrado_por || {};
+    const foundTotal = Object.values(found).reduce((sum, n) => sum + n, 0);
+    const bridged = (found["Usuario (vía Bitrix)"] || 0) + (found["BSUID (vía Bitrix)"] || 0);
+    const byKey = h("section", {},
+        h("h2", { class: "insight-title" }, "Cómo se encontró en Palomma"),
+        h("p", { class: "insight-note" }, bridged
+            ? `${num(bridged)} sin teléfono en Palomma se encontraron con el @usuario o BSUID de su contacto en Bitrix.`
+            : "Por teléfono; si en Palomma no hay teléfono, por el @usuario o BSUID de su contacto en Bitrix."),
+        hbars(Object.entries(found).filter(([, n]) => n > 0).map(([key, count]) => ({
+            label: key, count, total: foundTotal, tone: "ok",
+            onclick: () => actions.filter({ selects: { found: key }, result: null }),
+        }))));
+
+    return [byPortal, byState, byKey];
 }
 
 // =========================

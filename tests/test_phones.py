@@ -5,16 +5,17 @@ from src.cleaning.columns import detect_phone_column
 from src.cleaning.phones import clean_phone_number, normalize_whatsapp_id
 
 
-KNOWN_ISSUE = pytest.mark.xfail(
-    reason="Problema conocido: los números con espacios se descartan (pendiente de decisión)",
-    strict=True,
-)
-
-
 @pytest.mark.parametrize("raw, expected", [
     ("3001234567", "3001234567"),
-    pytest.param("300 123 4567", "3001234567", marks=KNOWN_ISSUE),
-    pytest.param("+57 300 123 4567", "3001234567", marks=KNOWN_ISSUE),
+    ("300 123 4567", "3001234567"),          # espacios, guiones y paréntesis se ignoran
+    ("+57 300 123 4567", "3001234567"),
+    ("+57 (300) 123-4567", "3001234567"),
+    ("300.123.4567", "3001234567"),
+    ("3001234567.0", "3001234567"),          # número leído como texto desde Excel
+    ("3001234567 / 3109876543", "3001234567"),   # varios teléfonos: el primero
+    ("3001234567 3109876543", "3001234567"),
+    ("Cel: 300 123 4567 y fijo 604 123 4567", "3001234567"),
+    ("2026-10-20", None),                    # una fecha no es un teléfono
     ("+573001234567", "3001234567"),         # quita el prefijo 57
     ("573001234567", "3001234567"),
     (3.001234567e9, "3001234567"),           # notación científica de Excel

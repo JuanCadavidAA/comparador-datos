@@ -1,5 +1,15 @@
 """Utilidades para normalizar y encontrar columnas en los archivos de entrada."""
 
+import unicodedata
+
+
+def normalize_text(value):
+    """'Finca Raíz ' -> 'finca raiz' (minúsculas, sin tildes ni espacios repetidos). Vacío -> ""."""
+    if value is None or value != value:   # None o NaN
+        return ""
+    text = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode()
+    return " ".join(text.lower().split())
+
 
 def normalize_columns(df):
     """Devuelve una copia con los nombres de columna en minúsculas y sin espacios en los extremos."""

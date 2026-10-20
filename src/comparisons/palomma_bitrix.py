@@ -7,13 +7,14 @@ y, como última opción, por BSUID (ID de WhatsApp). El resultado indica con qu�
 
 import pandas as pd
 
+from src.cleaning.columns import normalize_text
 from src.cleaning.identity import KEY_BSUID, KEY_PHONE, KEY_PRIORITY, KEY_USERNAME, match_by_priority
 from src.comparisons.common import sanitize_for_output
 from src.config import PRIORITY_STATES
 from src.sources.bitrix import contacts_index, prospects_index
 from src.sources.palomma import process_palomma_identities
 
-PROSPECT_INFO = ["lead_id", "prospecto"]
+PROSPECT_INFO = ["lead_id", "prospecto", "portal_medio"]
 CONTACT_INFO = ["id_crm"]
 
 # Valores de la columna "Resultado"
@@ -52,10 +53,12 @@ def run_palomma_bitrix_comparison(df_palomma, df_bitrix, df_bitrix_contacts=None
         "BSUID Palomma": palomma[KEY_BSUID],
         "Usuario Palomma": palomma[KEY_USERNAME],
         "Estado Palomma": palomma["estado"],
+        "Origen Palomma": palomma["origen"],
         "Prospecto: coincide por": in_prospects["match"],
         "ID Prospecto": in_prospects["lead_id"],
         "Prospecto: dato en Bitrix": in_prospects["valor"],
         "Vendedor": in_prospects["prospecto"],
+        "Portal / Medio en Bitrix": in_prospects["portal_medio"],
         "Contacto: coincide por": in_contacts["match"],
         "ID Contacto": in_contacts["id_crm"],
         "Contacto: dato en Bitrix": in_contacts["valor"],
@@ -91,4 +94,37 @@ def calculate_metrics(palomma, in_prospects, in_contacts):
             "con_telefono": int(palomma[KEY_PHONE].notna().sum()),
             "solo_whatsapp": int((palomma[KEY_PHONE].isna()).sum()),
         },
+        "atribucion_portal": _portal_attribution(palomma, found_prospect | found_contact, in_prospects),
     }
+
+
+def _same_portal(origin, portal):
+    """'Finca Raíz' = 'Finca Raiz'; 'Página web inmobiliaria' contiene 'Página Web'."""
+    a, b = normalize_text(origin), normalize_text(portal)
+    return bool(a and b) and (a == b or a in b or b in a)
+
+
+def _portal_attribution(palomma, found_in_crm, in_prospects):
+    """
+    Por cada origen de Palomma (Finca Raíz, Ciencuadras, Directo a WhatsApp…): cuántas personas hay,
+    cuántas están en el CRM y si su prospecto en Bitrix quedó con el mismo "Portal / Medio".
+    """
+    origins = palomma["origen"]
+    if origins.isna().all():
+        return []
+
+    summary = []
+    for origin in origins.dropna().unique():
+        rows = origins == origin
+        with_prospect = rows & in_prospects["match"].notna()
+        portals = in_prospects.loc[with_prospect, "portal_medio"].fillna("Sin dato")
+        same = portals.map(lambda value, origin=origin: _same_portal(origin, value))
+        summary.append({
+            "origen": str(origin),
+            "personas": int(rows.sum()),
+            "en_crm": int((rows & found_in_crm).sum()),
+            "con_prospecto": int(with_prospect.sum()),
+            "mismo_portal": int(same.sum()),
+            "en_bitrix": [[str(value), int(count)] for value, count in portals.value_counts().head(4).items()],
+        })
+    return sorted(summary, key=lambda item: item["personas"], reverse=True)

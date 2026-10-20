@@ -18,11 +18,12 @@ def test_full_preview_metrics(post_files):
     body = post_files("/process-preview", "completo", FULL).json()
 
     assert body["success"] is True
-    assert body["metrics"]["total_externos"] == 7
+    # "+57 310 222 2222" (con espacios) también cuenta: 8 teléfonos únicos
+    assert body["metrics"]["total_externos"] == 8
     assert body["metrics"]["coinciden_palomma"] == 3
     assert body["metrics"]["coinciden_bitrix"] == 2
     assert body["metrics"]["coinciden_ambos"] == 1
-    assert body["metrics"]["solo_externos"] == 3
+    assert body["metrics"]["solo_externos"] == 4
     assert set(body["metrics"]["desglose_origen"]) == {"Ciencuadras", "FincaRaiz", "Metrocuadrado", "PaginaWeb"}
 
 
@@ -38,12 +39,13 @@ def test_palomma_bitrix_preview_metrics(post_files):
         "no_crm_prioritarios": 0,
         "coincidencias_por": {"Teléfono": 3, "BSUID": 0, "Usuario": 0},
         "palomma_por_clave": {"con_telefono": 5, "solo_whatsapp": 0},
+        "atribucion_portal": [],
         "fuente_bitrix": "Prospectos: archivo · Contactos: archivo",
     }
     assert list(body["data"][0]) == [
         "Resultado", "Prioritario",
-        "Teléfono Palomma", "BSUID Palomma", "Usuario Palomma", "Estado Palomma",
-        "Prospecto: coincide por", "ID Prospecto", "Prospecto: dato en Bitrix", "Vendedor",
+        "Teléfono Palomma", "BSUID Palomma", "Usuario Palomma", "Estado Palomma", "Origen Palomma",
+        "Prospecto: coincide por", "ID Prospecto", "Prospecto: dato en Bitrix", "Vendedor", "Portal / Medio en Bitrix",
         "Contacto: coincide por", "ID Contacto", "Contacto: dato en Bitrix",
     ]
 
@@ -52,7 +54,7 @@ def test_excel_download(post_files):
     response = post_files("/process-excel", "completo", FULL)
     assert response.status_code == 200
     df = pd.read_excel(io.BytesIO(response.content))
-    assert len(df) == 7
+    assert len(df) == 8
 
 
 def test_filtered_excel_only_keeps_target_states(post_files):
@@ -98,11 +100,12 @@ def test_compare_full_mode_uses_friendly_column_names(post_files):
     body = post_files("/api/comparar", "completo", FULL).json()
 
     assert body["columnas"] == [
-        "Resultado", "Teléfono", "Portal", "Teléfono Palomma", "Estado Palomma",
-        "Canon mínimo", "Canon máximo", "Teléfono Bitrix", "Creado en Bitrix",
+        "Resultado", "Teléfono", "Portal", "Palomma: coincide por", "Teléfono Palomma", "Usuario / BSUID Palomma",
+        "Estado Palomma", "Canon mínimo", "Canon máximo", "Bitrix: dónde está", "ID Prospecto", "Vendedor",
+        "Creado en Bitrix", "Portal / Medio en Bitrix", "ID Contacto",
     ]
     resultados = [fila[0] for fila in body["filas"]]
-    assert resultados.count("Nuevo") == body["metrics"]["solo_externos"]
+    assert resultados.count("En ningún CRM") == body["metrics"]["solo_externos"]
     assert resultados.count("En Palomma y Bitrix") == body["metrics"]["coinciden_ambos"]
 
 
@@ -121,3 +124,17 @@ def test_export_returns_the_rows_on_screen(client):
 def test_export_rejects_rows_with_wrong_length(client):
     response = client.post("/api/exportar", json={"columnas": ["A", "B"], "filas": [["solo uno"]]})
     assert response.status_code == 400
+
+
+def test_full_mode_works_with_a_single_portal(post_files):
+    """No hace falta subir los cuatro portales: con uno basta."""
+    response = post_files("/api/comparar", "completo", ["fincaraiz", "palomma", "bitrix"])
+    assert response.status_code == 200
+    metrics = response.json()["metrics"]
+    assert list(metrics["desglose_origen"]) == ["FincaRaiz"]
+
+
+def test_full_mode_without_portals_returns_clear_400(post_files):
+    response = post_files("/api/comparar", "completo", ["palomma", "bitrix"])
+    assert response.status_code == 400
+    assert response.json()["error"] == "No se cargó ningún archivo de portales"

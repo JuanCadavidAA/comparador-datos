@@ -4,6 +4,20 @@ import pandas as pd
 
 CSV_EXTENSIONS = (".csv", ".txt")
 
+# Excel en español guarda los CSV con ";" y en codificación Windows: se prueban ambas cosas.
+CSV_ENCODINGS = ("utf-8-sig", "latin-1")
+
+
+def _read_csv(file, header):
+    """CSV con separador detectado automáticamente (",", ";" o tabulador) y codificación UTF-8 o Windows."""
+    for encoding in CSV_ENCODINGS:
+        file.seek(0)
+        try:
+            return pd.read_csv(file, header=header, sep=None, engine="python", encoding=encoding, dtype=str)
+        except UnicodeDecodeError:
+            continue
+    raise ValueError("No se pudo leer el CSV (codificación desconocida)")
+
 
 def read_upload(upload, label, header="infer"):
     """
@@ -21,7 +35,7 @@ def read_upload(upload, label, header="infer"):
 
     try:
         if name.endswith(CSV_EXTENSIONS):
-            return pd.read_csv(file, header=header)
+            return _read_csv(file, header)
         return pd.read_excel(file, header=0 if header == "infer" else header)
     except Exception:
         file.seek(0)

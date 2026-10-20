@@ -14,7 +14,7 @@ Aplicación web interna de Alberto Álvarez S.A. para **cruzar, normalizar y com
 
 ## Características Principales
 
-1. **Limpieza de teléfonos colombianos:** corrige la notación científica de Excel, descarta enlaces y textos sin número, y quita el prefijo `57` cuando está presente, para que el cruce compare los números sin código de país.
+1. **Limpieza de teléfonos colombianos:** corrige la notación científica de Excel, ignora espacios, guiones y paréntesis (`+57 (300) 123-4567`), toma el primero si una celda trae varios, descarta enlaces y textos sin número, y quita el prefijo `57`, para que el cruce compare los números sin código de país.
 2. **Apilado de teléfonos en Bitrix Contactos:** un contacto puede tener varios teléfonos (móvil, trabajo, etc.). Se apilan todos conservando el `ID CRM`, con `UF_CRM_TE0` como teléfono principal.
 3. **Resultados en pantalla con filtros:** el resultado completo se revisa en el navegador sin descargarlo. Se ve así:
    * **Resumen:** una frase con la respuesta (cuántos faltan y cuántos son prioritarios) y una barra de composición. Cada tramo de la barra filtra la tabla.
@@ -27,15 +27,24 @@ Aplicación web interna de Alberto Álvarez S.A. para **cruzar, normalizar y com
      * Orden por columna y paginación.
    * **Descargas:** "Descargar esta vista" baja en Excel exactamente lo que se ve con los filtros aplicados, y "Descargar todo" baja el resultado completo.
 4. **Bitrix por API:** si no se sube el archivo de Bitrix, los prospectos y contactos se descargan directamente de Bitrix24 (ver sección [API de Bitrix](#api-de-bitrix)).
-5. **Mensajes de error claros:** si a un archivo le falta una columna o no se puede leer, la pantalla dice cuál y por qué.
-6. **Sin caché en el navegador:** el servidor obliga al navegador a cargar siempre la versión más reciente de la página.
+5. **Archivos tal como llegan:** Excel, HTML exportado como `.xls` (Bitrix) y CSV con `,` o `;` en UTF-8 o codificación de Windows (CSV guardado desde Excel en español). Si un portal pone un título antes de la tabla, el encabezado se busca en las primeras filas. En el modo de portales basta con subir uno o varios portales; no hacen falta los cuatro.
+6. **Mensajes de error claros:** si a un archivo le falta una columna, no tiene ningún teléfono válido o no se puede leer, la pantalla dice cuál y por qué.
+7. **Sin caché en el navegador:** el servidor obliga al navegador a cargar siempre la versión más reciente de la página.
 
 ---
 
 ## Modos de Comparación
 
 ### 1. Comparación Completa (Portales + Internos)
-Valida si los leads de Ciencuadras, FincaRaíz, Metrocuadrado y la Página Web ya existen en Palomma o Bitrix Prospectos. Identifica clientes nuevos y muestra métricas por portal y por estado de Palomma.
+Valida si los leads de Ciencuadras, FincaRaíz, Metrocuadrado y la Página Web ya existen en Palomma o en Bitrix (Prospectos y Contactos). Identifica clientes nuevos y muestra métricas por portal y por estado de Palomma.
+
+Los portales solo traen **teléfono**. Si la persona después escribió a Palomma por WhatsApp sin mostrar su número, en Palomma solo tiene @usuario o BSUID. Para no contarla como "nueva", se usa **Bitrix como puente**:
+
+```text
+teléfono del portal → prospecto/contacto de Bitrix con ese teléfono → su @usuario o BSUID → persona de Palomma sin teléfono
+```
+
+La regla es la misma del otro modo: primero teléfono; @usuario y luego BSUID solo para personas de Palomma sin teléfono. La columna **"Palomma: coincide por"** dice si se encontró por *Teléfono*, *Usuario (vía Bitrix)* o *BSUID (vía Bitrix)*, y **"Bitrix: dónde está"** dice si está en el prospecto, en el contacto o en ambos.
 
 ### 2. Solo Palomma vs Bitrix
 Cruce interno entre Palomma y Bitrix (Prospectos y Contactos). La regla para validar a cada persona de Palomma es:
@@ -45,6 +54,13 @@ Cruce interno entre Palomma y Bitrix (Prospectos y Contactos). La regla para val
 3. **BSUID** (ID de WhatsApp, `CO.1234567890123456`): última opción, cuando no hay teléfono y el @usuario no está o no coincide.
 
 El resultado dice con qué dato coincidió ("coincide por"), además del ID del prospecto, el vendedor y el ID del contacto. También calcula cuántas personas de Palomma faltan en el CRM.
+
+**Portal / Medio.** Cada persona trae su **Origen en Palomma** (Finca Raíz, Ciencuadras, Metro Cuadrado, Directo a WhatsApp…) y el **Portal / Medio** con el que quedó su prospecto en Bitrix. Este último sale de los campos de lista `UF_CRM_1728934499` ("Portal / Medio.*") o `UF_CRM_1727189949` ("Portal / Medio"); en el Excel de Bitrix, de la columna "Portal / Medio". El cuadro **"¿El portal llegó bien a Bitrix?"** muestra, por cada origen:
+* cuántas personas hay;
+* cuántas están en el CRM;
+* cuántas quedaron en Bitrix con el mismo portal y cuántas con otro valor (por ejemplo, WhatsApp o sin dato).
+
+Cada valor del cuadro filtra la tabla.
 
 | Dato | Palomma | Bitrix Prospectos | Bitrix Contactos |
 |---|---|---|---|
@@ -118,7 +134,7 @@ comparador_datos/
 
 | Si necesitas...                                             | Edita                          |
 |-------------------------------------------------------------|--------------------------------|
-| Cambiar la columna de teléfono de Metrocuadrado             | `src/config.py` → `METRO_TEL_COL` |
+| Columna de teléfono de Metrocuadrado (formato **anterior**, sin encabezado) | `src/config.py` → `METRO_TEL_COL`. El formato actual (`contactos_recibidos`, con encabezado *Telefono*) se detecta solo. |
 | Cambiar los estados del reporte filtrado                    | `src/config.py` → `EXPORT_FILTER_STATES` |
 | Cambiar los estados "prioritarios" de las métricas          | `src/config.py` → `PRIORITY_STATES` |
 | Agregar un nombre posible para la columna del vendedor      | `src/config.py` → `VENDOR_COLUMN_OPTIONS` |
@@ -165,7 +181,7 @@ El webhook necesita el permiso **CRM**. Para mostrar el **nombre del vendedor**,
 * **Archivo primero:** si se sube el archivo de Bitrix Prospectos o Contactos, se usa ese archivo. Si no, se consulta la API.
 * **Qué se descarga:** los prospectos (`crm.lead.list`) que tienen teléfono, BSUID o @usuario, y los contactos (`crm.contact.list`) con teléfono. Todos los contactos con BSUID o @usuario también tienen teléfono. De cada prospecto se toma teléfono, BSUID, @usuario, fecha de creación (hora de Colombia) y responsable. De cada contacto se toma el ID, `UF_CRM_TE0`, todos sus teléfonos, BSUID y @usuario. Los IDs de los campos personalizados están en `src/config.py`.
 * **Velocidad:** se usan lotes de 2.500 registros por petición. La primera descarga completa tarda unos 2 minutos (≈30.000 prospectos y ≈100.000 contactos con teléfono, octubre de 2026).
-* **Caché:** los datos se guardan en memoria durante `BITRIX_CACHE_MINUTES` (30 por defecto). La vista previa y las descargas de Excel reutilizan la caché. Para forzar datos frescos, marca "Volver a consultar Bitrix" antes de "Ver Preview". Reiniciar el servidor también borra la caché.
+* **Caché:** los datos se guardan en memoria durante `BITRIX_CACHE_MINUTES` (30 por defecto). La vista previa y las descargas de Excel reutilizan la caché. Para forzar datos frescos, marca "Volver a consultar Bitrix" antes de "Comparar". Reiniciar el servidor también borra la caché.
 * **Estado:** `GET /bitrix/status` indica si la API está configurada y cuántos registros hay en caché. El avance de cada descarga se ve en la consola de uvicorn.
 
 ### Validar la integración con datos reales
@@ -180,6 +196,14 @@ El script descarga Bitrix con el mismo código de la app, ejecuta la comparació
 2. Cuántos registros de Bitrix tienen teléfono, BSUID y @usuario.
 3. El resultado de la app, incluido con qué dato encontró a cada persona.
 4. Para cada `ID CRM`, si el prospecto existe y si coincide con Palomma, con la misma regla de la app: teléfono; si no hay teléfono, @usuario y luego BSUID.
+
+Para validar también el modo de portales, agrega uno o varios archivos con `--portal NOMBRE=ruta` (nombres: `ciencuadras`, `fincaraiz`, `metro`, `web`):
+
+```bash
+python -m scripts.validar_bitrix "C:\ruta\palomma.xlsx" --portal metro="C:\ruta\contactos_recibidos.xlsx" --portal fincaraiz="C:\ruta\fincaraiz.xlsx"
+```
+
+La sección 6 del reporte muestra cuántos leads de cada portal están en Palomma, en Bitrix o solo en el portal, y cuántos se encontraron en Palomma por el puente de @usuario/BSUID.
 
 El reporte muestra **solo conteos e IDs de registro**, nunca teléfonos, BSUID, usuarios ni nombres, así que se puede compartir.
 
@@ -196,11 +220,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-Las pruebas crean archivos de ejemplo (con teléfonos vacíos, notación científica, prefijo 57, HTML de Bitrix, etc.) y verifican la limpieza, cada fuente y los tres endpoints.
-
-### Problema conocido
-
-Los teléfonos escritos con separadores (`300 123 4567`, `300-123-4567`, `(604) 123 4567`) se descartan en la limpieza. Está marcado en `tests/test_phones.py` como pendiente.
+Las pruebas crean archivos de ejemplo (teléfonos vacíos o con espacios, notación científica, prefijo 57, HTML de Bitrix, CSV con `;`, portales con título antes de la tabla, etc.) y verifican la limpieza, cada fuente, la API de Bitrix simulada, el script de validación y los endpoints.
 
 ---
 
@@ -217,4 +237,4 @@ Los teléfonos escritos con separadores (`300 123 4567`, `300-123-4567`, `(604) 
 La columna **Resultado** clasifica cada registro:
 
 * **Palomma contra Bitrix:** En prospectos y contactos / Solo en contactos / Solo en prospectos / No está en el CRM. La columna **Prioritario** marca a quienes no están en el CRM y están en Pre-cita o Redirección humano.
-* **Portales:** En Palomma y Bitrix / Solo en Palomma / Solo en Bitrix / Nuevo.
+* **Portales:** En Palomma y Bitrix / Solo en Palomma / Solo en Bitrix / En ningún CRM (no está en ninguno, ni siquiera por el puente de @usuario/BSUID).

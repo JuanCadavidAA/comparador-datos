@@ -129,8 +129,7 @@ async function handleCompare(event) {
 
 /** Aplica filtros desde el resumen y lleva la vista a la tabla. */
 function applyFilter(patch) {
-    if (patch.secondary !== undefined) document.getElementById("filter-secondary").value = patch.secondary;
-    table.setFilters({ states: new Set(), secondary: "", ...patch });
+    table.setFilters({ states: new Set(), selects: {}, ...patch });
     document.querySelector(".table-area").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 

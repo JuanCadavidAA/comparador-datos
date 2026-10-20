@@ -675,6 +675,7 @@ button, input, select {
 [data-tone="warn"] { --tone: var(--warn); --tone-bg: var(--warn-bg); }
 [data-tone="info"] { --tone: var(--info); --tone-bg: var(--info-bg); }
 [data-tone="miss"] { --tone: var(--miss); --tone-bg: var(--miss-bg); }
+[data-tone="neutral"] { --tone: var(--ink-3); --tone-bg: var(--paper); }
 
 .bar-seg,
 .swatch {
@@ -686,7 +687,7 @@ button, input, select {
    ========================= */
 .insights {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
     gap: var(--space-5);
     margin-top: var(--space-6);
     padding-top: var(--space-5);
@@ -975,6 +976,19 @@ button.hbar:hover .hbar-label {
     cursor: pointer;
 }
 
+.checklist .state-name {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.checklist .state-name .swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex: none;
+}
+
 .checklist input {
     margin: 0;
     accent-color: var(--brand);
@@ -982,6 +996,13 @@ button.hbar:hover .hbar-label {
 
 .checklist .n {
     color: var(--ink-3);
+}
+
+/* Opciones que hoy no tienen filas con los demás filtros */
+.checklist .is-zero,
+select option.is-zero {
+    color: var(--ink-3);
+    opacity: 0.6;
 }
 
 .badge-count {
@@ -1251,4 +1272,54 @@ button.hbar:hover .hbar-label {
         animation: none !important;
         transition: none !important;
     }
+}
+
+/* =========================
+   ATRIBUCIÓN DE PORTAL Y FILTROS DE LISTA
+   ========================= */
+.insights .wide {
+    grid-column: 1 / -1;
+}
+
+.mini-scroll {
+    overflow-x: auto;
+}
+
+.mini-table td.portal-list {
+    text-align: left;
+    white-space: normal;
+}
+
+.mini-table th:last-child {
+    text-align: left;
+}
+
+.same-portal {
+    font-weight: 600;
+    color: var(--tone);
+}
+
+.link-quiet {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-2);
+    font-size: var(--fs-sm);
+    cursor: pointer;
+}
+
+.link-quiet:hover {
+    color: var(--brand);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.selects {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.selects .select {
+    min-width: min(200px, 100%);
 }

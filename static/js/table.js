@@ -1,13 +1,15 @@
 // Tabla de resultados con filtros, búsqueda, orden y paginación (todo en el navegador).
 
 import { countBy, h, normalize, num } from "./dom.js";
-import { MODES, PRESET_STATES, toneOf } from "./modes.js";
+import { EMPTY, MODES, PRESET_STATES, stateTone, toneOf } from "./modes.js";
 
 const PAGE_SIZE = 50;
 const STATE_COLUMN = "Estado Palomma";
 const NO_STATE = "Sin estado";
+const NOT_IN_PALOMMA = "No está en Palomma";
+const PALOMMA_MATCH_COLUMN = "Palomma: coincide por";
 
-const emptyFilters = () => ({ result: null, priority: false, states: new Set(), secondary: "", search: "" });
+const emptyFilters = () => ({ result: null, priority: false, states: new Set(), selects: {}, search: "" });
 
 export class ResultsTable {
     constructor(onChange) {
@@ -19,8 +21,7 @@ export class ResultsTable {
             stateOptions: document.getElementById("estado-options"),
             stateCount: document.getElementById("estado-count"),
             presetStates: document.getElementById("preset-estados"),
-            secondary: document.getElementById("filter-secondary"),
-            secondaryLabel: document.getElementById("filter-secondary-label"),
+            selects: document.getElementById("selects"),
             clear: document.getElementById("btn-clear"),
             clearEmpty: document.getElementById("btn-clear-empty"),
             count: document.getElementById("table-count"),
@@ -49,7 +50,7 @@ export class ResultsTable {
         this.page = 1;
         this.el.search.value = "";
         this.buildStateOptions();
-        this.buildSecondaryOptions();
+        this.buildSelects();
         this.render();
     }
 
@@ -59,6 +60,8 @@ export class ResultsTable {
     }
 
     stateOf(row) {
+        // Modo portales: si el lead no está en Palomma no tiene estado, y no es lo mismo que "Sin estado"
+        if (PALOMMA_MATCH_COLUMN in this.col && !this.value(row, PALOMMA_MATCH_COLUMN)) return NOT_IN_PALOMMA;
         const state = this.value(row, STATE_COLUMN);
         return state === null || String(state).trim() === "" ? NO_STATE : String(state);
     }
@@ -75,14 +78,13 @@ export class ResultsTable {
     clearFilters() {
         this.filters = emptyFilters();
         this.el.search.value = "";
-        this.el.secondary.value = "";
         this.page = 1;
         this.render();
     }
 
     hasFilters() {
         const f = this.filters;
-        return Boolean(f.result || f.priority || f.states.size || f.secondary || f.search);
+        return Boolean(f.result || f.priority || f.states.size || f.search || Object.values(f.selects).some(Boolean));
     }
 
     /** Filas que cumplen todos los filtros; `skip` permite ignorar uno (para contar opciones). */
@@ -93,8 +95,13 @@ export class ResultsTable {
         if (skip !== "result" && f.result && this.value(row, "Resultado") !== f.result) return false;
         if (skip !== "result" && f.priority && this.value(row, "Prioritario") !== "Sí") return false;
         if (skip !== "states" && f.states.size && !f.states.has(normalize(this.stateOf(row)))) return false;
-        if (skip !== "secondary" && f.secondary &&
-            !this.config.secondary.columns.some((c) => this.value(row, c) === f.secondary)) return false;
+        for (const select of this.config.selects) {
+            const wanted = f.selects[select.id];
+            if (!wanted || skip === select.id) continue;
+            const values = select.columns.map((c) => this.value(row, c));
+            const ok = wanted === EMPTY ? values.every((v) => v === null || v === "") : values.includes(wanted);
+            if (!ok) return false;
+        }
 
         if (f.search) {
             const query = normalize(f.search);
@@ -134,7 +141,7 @@ export class ResultsTable {
         const parts = [];
         if (f.priority) parts.push("Prioritarios");
         else if (f.result) parts.push(f.result);
-        if (f.secondary) parts.push(f.secondary);
+        for (const value of Object.values(f.selects)) if (value) parts.push(value === EMPTY ? "sin_dato" : value);
         if (f.states.size) parts.push(`${f.states.size}_estados`);
         if (f.search) parts.push("busqueda");
         return parts.join("_") || "Todo";
@@ -150,10 +157,14 @@ export class ResultsTable {
         this.el.stateOptions.replaceChildren();
         if (!hasStates) return;
 
+        // El orden es fijo (por total); los números se recalculan con los demás filtros en updateFacets()
         const counts = countBy(this.rows, (row) => this.stateOf(row));
         const states = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-        for (const [state, count] of states) {
+        this.stateCounters = new Map();
+        for (const [state] of states) {
             const key = normalize(state);
+            const counter = h("span", { class: "n" });
+            this.stateCounters.set(key, counter);
             this.el.stateOptions.append(h("label", {},
                 h("input", {
                     type: "checkbox", value: key,
@@ -163,25 +174,43 @@ export class ResultsTable {
                         this.setFilters({ states: next });
                     },
                 }),
-                h("span", {}, state),
-                h("span", { class: "n" }, num(count)),
+                h("span", { class: "state-name" }, h("span", { class: "swatch", "data-tone": stateTone(key) }), state),
+                counter,
             ));
         }
     }
 
-    buildSecondaryOptions() {
-        const { secondary } = this.config;
-        let options = secondary.options;
-        if (!options) {
-            const column = secondary.columns[0];
-            options = [...new Set(this.rows.map((row) => this.value(row, column)).filter(Boolean))].sort();
+    /** Crea los filtros de lista del modo (solo los que tienen datos en este resultado). */
+    buildSelects() {
+        this.activeSelects = [];
+        const controls = [];
+
+        for (const select of this.config.selects) {
+            if (!select.columns.some((c) => c in this.col)) continue;
+            const counts = new Map();
+            let empty = 0;
+            for (const row of this.rows) {
+                const values = select.columns.map((c) => this.value(row, c)).filter((v) => v !== null && v !== "");
+                if (!values.length) empty++;
+                for (const v of new Set(values)) counts.set(v, (counts.get(v) || 0) + 1);
+            }
+            if (!counts.size) continue;
+
+            const options = (select.options || [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a)))
+                .filter((v) => counts.has(v));
+            if (select.emptyLabel && empty) options.push(EMPTY);
+            const label = (v) => (v === EMPTY ? select.emptyLabel : select.optionLabel(v));
+            const element = h("select", {
+                "aria-label": select.label,
+                onchange: (event) => this.setFilters({ selects: { ...this.filters.selects, [select.id]: event.target.value } }),
+            },
+                h("option", { value: "" }, select.all),
+                ...options.map((v) => h("option", { value: v }, label(v))));
+
+            this.activeSelects.push({ id: select.id, config: select, element, label });
+            controls.push(h("label", { class: "select" }, h("span", { class: "sr-only" }, select.label), element));
         }
-        this.el.secondaryLabel.textContent = secondary.label;
-        this.el.secondary.replaceChildren(
-            h("option", { value: "" }, secondary.all),
-            ...options.map((value) => h("option", { value }, secondary.optionLabel(value))),
-        );
-        this.el.secondary.value = "";
+        this.el.selects.replaceChildren(...controls);
     }
 
     // =========================
@@ -193,7 +222,6 @@ export class ResultsTable {
             clearTimeout(timer);
             timer = setTimeout(() => this.setFilters({ search: this.el.search.value.trim() }), 150);
         });
-        this.el.secondary.addEventListener("change", () => this.setFilters({ secondary: this.el.secondary.value }));
         this.el.clear.addEventListener("click", () => this.clearFilters());
         this.el.clearEmpty.addEventListener("click", () => this.clearFilters());
 
@@ -215,6 +243,7 @@ export class ResultsTable {
     render() {
         const indexes = this.filteredIndexes();
         this.renderChips();
+        this.updateFacets();
         this.syncFilterControls();
         this.renderCount(indexes.length);
         this.renderTable(indexes);
@@ -253,12 +282,48 @@ export class ResultsTable {
         this.el.chips.replaceChildren(...chips);
     }
 
+    /**
+     * Cada filtro muestra cuántas filas quedarían al elegir esa opción, respetando los DEMÁS
+     * filtros activos (resultado, portal, búsqueda…). Así "Nuevo 8" con FincaRaíz da 8 filas.
+     */
+    updateFacets() {
+        if (this.stateCounters?.size) {
+            const counts = new Map();
+            for (let i = 0; i < this.rows.length; i++) {
+                if (!this.matches(i, "states")) continue;
+                const key = normalize(this.stateOf(this.rows[i]));
+                counts.set(key, (counts.get(key) || 0) + 1);
+            }
+            for (const [key, counter] of this.stateCounters) {
+                const count = counts.get(key) || 0;
+                counter.textContent = num(count);
+                counter.parentElement.classList.toggle("is-zero", count === 0 && !this.filters.states.has(key));
+            }
+        }
+
+        for (const { id, config, element, label } of this.activeSelects) {
+            const counts = new Map();
+            for (let i = 0; i < this.rows.length; i++) {
+                if (!this.matches(i, id)) continue;
+                const values = config.columns.map((c) => this.value(this.rows[i], c)).filter((v) => v !== null && v !== "");
+                if (!values.length) counts.set(EMPTY, (counts.get(EMPTY) || 0) + 1);
+                for (const v of new Set(values)) counts.set(v, (counts.get(v) || 0) + 1);
+            }
+            for (const option of element.options) {
+                if (!option.value) continue;
+                const count = counts.get(option.value) || 0;
+                option.textContent = `${label(option.value)} (${num(count)})`;
+                option.classList.toggle("is-zero", count === 0);
+            }
+        }
+    }
+
     syncFilterControls() {
         const { states } = this.filters;
         for (const input of this.el.stateOptions.querySelectorAll("input")) input.checked = states.has(input.value);
         this.el.stateCount.hidden = states.size === 0;
         this.el.stateCount.textContent = states.size;
-        this.el.secondary.value = this.filters.secondary;
+        for (const { id, element } of this.activeSelects) element.value = this.filters.selects[id] || "";
     }
 
     renderCount(total) {
@@ -306,9 +371,13 @@ export class ResultsTable {
             const tone = toneOf(this.mode, value);
             return h("span", { class: "tag", "data-tone": tone }, h("span", { class: "swatch", "data-tone": tone }), value);
         }
+        if (column === STATE_COLUMN) {
+            const tone = stateTone(normalize(String(value)));
+            return h("span", { class: "tag tag-state", "data-tone": tone }, h("span", { class: "swatch", "data-tone": tone }), String(value));
+        }
         if (column === "Prioritario") return value === "Sí" ? h("span", { class: "tag tag-priority" }, "Prioritario") : "";
         if (column.endsWith("coincide por")) return h("span", { class: "tag tag-key" }, value === "Usuario" ? "@usuario" : value);
-        if (typeof value === "number") return num(value);
+        if (typeof value === "number") return column.startsWith("ID") ? String(Math.trunc(value)) : num(value);
         return String(value);
     }
 

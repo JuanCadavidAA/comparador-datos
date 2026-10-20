@@ -20,6 +20,7 @@ from src.config import (
     CONTACT_MAIN_PHONE_FIELD,
     CONTACT_USERNAME_FIELD,
     LEAD_BSUID_FIELD,
+    LEAD_PORTAL_FIELDS,
     LEAD_USERNAME_FIELD,
 )
 from src.integrations.bitrix_client import BitrixClient, BitrixError
@@ -28,7 +29,7 @@ logger = logging.getLogger("comparador.bitrix")
 
 COLOMBIA_TZ = timezone(timedelta(hours=-5))
 
-LEAD_SELECT = ["ID", "PHONE", "DATE_CREATE", "ASSIGNED_BY_ID", LEAD_BSUID_FIELD, LEAD_USERNAME_FIELD]
+LEAD_SELECT = ["ID", "PHONE", "DATE_CREATE", "ASSIGNED_BY_ID", LEAD_BSUID_FIELD, LEAD_USERNAME_FIELD, *LEAD_PORTAL_FIELDS]
 CONTACT_SELECT = ["ID", "PHONE", CONTACT_MAIN_PHONE_FIELD, CONTACT_BSUID_FIELD, CONTACT_USERNAME_FIELD]
 ONLY_WITH_PHONE = {"HAS_PHONE": "Y"}
 
@@ -40,6 +41,7 @@ CONTACT_FILTERS = [ONLY_WITH_PHONE]
 
 BSUID_COLUMN = "BSUID"
 USERNAME_COLUMN = "Usuario de WhatsApp"
+PORTAL_COLUMN = "Portal / Medio"
 
 
 def fetch_records(client, method, select, filter_sets):
@@ -57,6 +59,15 @@ def fetch_leads(client):
 
 def fetch_contacts(client):
     return fetch_records(client, "crm.contact.list", CONTACT_SELECT, CONTACT_FILTERS)
+
+
+def fetch_portal_names(client):
+    """Opciones de los campos de lista 'Portal / Medio': {campo: {ID: nombre}}."""
+    fields = client.call("crm.lead.fields").get("result", {})
+    return {
+        field: {str(item["ID"]): item["VALUE"] for item in fields.get(field, {}).get("items", [])}
+        for field in LEAD_PORTAL_FIELDS
+    }
 
 
 # =========================
@@ -82,14 +93,27 @@ def _vendor_name(user_id, users):
     return users.get(str(user_id)) or f"Usuario {user_id}"
 
 
-LEAD_COLUMNS = ["ID", "Teléfono", "Creado", "Persona responsable", BSUID_COLUMN, USERNAME_COLUMN]
+LEAD_COLUMNS = ["ID", "Teléfono", "Creado", "Persona responsable", BSUID_COLUMN, USERNAME_COLUMN, PORTAL_COLUMN]
 
 
-def leads_to_frame(leads, users):
+def _portal_name(lead, portal_names):
+    """Nombre del 'Portal / Medio' del prospecto (los campos de lista vienen como ID numérico)."""
+    for field in LEAD_PORTAL_FIELDS:
+        value = lead.get(field)
+        if isinstance(value, list):
+            value = value[0] if value else None
+        if value not in (None, "", 0, "0", False):
+            return portal_names.get(field, {}).get(str(value), str(value))
+    return None
+
+
+def leads_to_frame(leads, users, portal_names=None):
     """
-    Columnas del Excel de Bitrix Prospectos + BSUID y @usuario.
+    Columnas del Excel de Bitrix Prospectos + BSUID, @usuario y Portal / Medio.
     Un registro por teléfono; los prospectos sin teléfono (solo WhatsApp) quedan con una fila vacía de teléfono.
+    portal_names: {campo: {ID de la opción: nombre}} para traducir los campos de lista.
     """
+    portal_names = portal_names or {}
     rows = [
         {
             "ID": lead["ID"],
@@ -98,6 +122,7 @@ def leads_to_frame(leads, users):
             "Persona responsable": _vendor_name(lead.get("ASSIGNED_BY_ID"), users),
             BSUID_COLUMN: lead.get(LEAD_BSUID_FIELD) or None,
             USERNAME_COLUMN: lead.get(LEAD_USERNAME_FIELD) or None,
+            PORTAL_COLUMN: _portal_name(lead, portal_names),
         }
         for lead in leads
         for phone in (_phones(lead) or [None])
@@ -154,9 +179,16 @@ class BitrixRepository:
             logger.warning("No se pudieron leer los nombres de usuarios (%s). Se mostrará el ID.", exc)
             return {}
 
+    def _portal_names(self):
+        try:
+            return fetch_portal_names(self.client)
+        except BitrixError as exc:
+            logger.warning("No se pudieron leer las opciones de 'Portal / Medio' (%s).", exc)
+            return {}
+
     def prospects(self, refresh=False):
         def load():
-            return leads_to_frame(fetch_leads(self.client), self._users())
+            return leads_to_frame(fetch_leads(self.client), self._users(), self._portal_names())
         return self._cached("prospectos", load, refresh)
 
     def contacts(self, refresh=False):

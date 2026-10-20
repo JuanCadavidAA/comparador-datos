@@ -39,7 +39,8 @@ MODE_PALOMMA_BITRIX = "palomma_bitrix"
 # =========================
 # PORTALES
 # =========================
-# Metrocuadrado se lee sin encabezado: índice de la columna de teléfono.
+# Formato ANTERIOR de Metrocuadrado (sin encabezado): índice de la columna de teléfono (0 = primera).
+# El formato actual ("contactos_recibidos", con encabezado Telefono) se detecta solo.
 METRO_TEL_COL = 7
 
 # =========================
@@ -101,5 +102,19 @@ USERNAME_COLUMNS = [
 
 # Un @usuario más corto que esto se ignora (evita coincidencias por casualidad)
 MIN_USERNAME_LENGTH = 3
+
+# =========================
+# PORTAL / MEDIO (de dónde llegó el lead)
+# =========================
+# Campos de lista del prospecto en Bitrix, en orden de preferencia:
+#   UF_CRM_1728934499 "Portal / Medio.*"  (lista completa: Finca Raíz, Página Web, Aviso, MLS…)
+#   UF_CRM_1727189949 "Portal / Medio"    (solo portales)
+LEAD_PORTAL_FIELDS = ["UF_CRM_1728934499", "UF_CRM_1727189949"]
+
+# Posibles nombres de esas columnas en el Excel exportado de Bitrix (minúsculas y sin puntos)
+PORTAL_COLUMNS = ["portal / medio*", "portal / medio", "portal/medio"] + [f.lower() for f in LEAD_PORTAL_FIELDS]
+
+# Columna de Palomma con el canal por el que llegó la persona
+PALOMMA_ORIGIN_COLUMN = "origen"
 
 NOT_FOUND = "No encontrado"

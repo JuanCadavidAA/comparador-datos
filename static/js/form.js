@@ -98,6 +98,10 @@ export class UploadForm {
         slot.classList.toggle("has-file", Boolean(file));
         slot.classList.toggle("uses-api", usesApi);
         slot.classList.remove("invalid");
+        if (file && slot.dataset.group) {
+            // Con un archivo del grupo (portales) basta: se quita la marca roja de los demás
+            for (const other of this.slots) if (other.dataset.group === slot.dataset.group) other.classList.remove("invalid");
+        }
         slot.querySelector(".slot-icon").replaceChildren(icon(file ? ICON_CHECK : usesApi ? ICON_CLOUD : ICON_FILE));
         slot.querySelector(".slot-state").textContent = file
             ? file.name
@@ -119,15 +123,26 @@ export class UploadForm {
     // =========================
     // VALIDAR Y ENVIAR
     // =========================
-    /** Devuelve los nombres de los archivos que faltan (y los marca en rojo). */
+    /**
+     * Devuelve los nombres de los archivos que faltan (y los marca en rojo).
+     * De los portales no hace falta subirlos todos: basta con uno.
+     */
     missingFiles() {
         const missing = [];
-        for (const slot of this.slots) {
-            if (slot.hidden || !this.isRequired(slot)) continue;
-            if (!slot.querySelector("input").files.length) {
+        const hasFile = (slot) => slot.querySelector("input").files.length > 0;
+        const visible = this.slots.filter((slot) => !slot.hidden);
+
+        for (const slot of visible) {
+            if (this.isRequired(slot) && !hasFile(slot)) {
                 slot.classList.add("invalid");
                 missing.push(SOURCES[slot.dataset.input].name);
             }
+        }
+
+        const portals = visible.filter((slot) => slot.dataset.group === "portales");
+        if (portals.length && !portals.some(hasFile)) {
+            portals.forEach((slot) => slot.classList.add("invalid"));
+            missing.unshift("al menos un portal");
         }
         return missing;
     }
