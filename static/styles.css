@@ -1,5 +1,5 @@
 /* =========================================================
-   Comparador de datos · Alberto Álvarez S.A.
+   Radar de Leads · Alberto Álvarez S.A.
    Sistema de diseño: azul de marca, tinta azul, tres colores
    con significado (en el CRM / parcial / falta).
    ========================================================= */
@@ -27,6 +27,22 @@
     --info: #2f6fd0;
     --info-bg: #e5eefb;
 
+    /* Superficies y estados derivados */
+    --on-brand: #ffffff;          /* texto sobre azul de marca */
+    --topbar-bg: var(--brand);
+    --btn-secondary-hover: #d9e1f3;
+    --table-head: #eef1f7;
+    --row-hover: #f8f9fc;
+    --shadow: rgba(20, 33, 61, .12);
+    --shadow-strong: rgba(20, 33, 61, .25);
+    --chip-active-bg: var(--ink);
+    --chip-active-fg: #ffffff;
+    --toast-bg: var(--ink);
+    --toast-fg: #ffffff;
+    --toast-muted: rgba(255, 255, 255, .7);
+    --logo-bg: #ffffff;           /* el logo está pensado para fondo claro */
+    color-scheme: light;
+
     /* Tipografía */
     --font: "Public Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
     --fs-xs: 0.8125rem;   /* 13 */
@@ -48,6 +64,81 @@
     --radius: 10px;
     --panel-width: 340px;
     --topbar-height: 60px;
+}
+
+/* Modo oscuro: sigue al sistema, salvo que la persona elija claro u oscuro con el botón de la barra */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --ink: #e6ebf5;
+        --ink-2: #b4bed3;
+        --ink-3: #8592ab;
+        --brand: #6f93e8;
+        --brand-strong: #8eabef;
+        --brand-soft: #1d2b4a;
+        --paper: #0f1626;
+        --surface: #172036;
+        --line: #2a3550;
+        --line-strong: #3a4766;
+        --ok: #3fbf98;
+        --ok-soft: #2f8a70;
+        --ok-bg: #12352c;
+        --warn: #e0a43a;
+        --warn-bg: #3a2c12;
+        --miss: #e2604b;
+        --miss-bg: #3d1d18;
+        --info: #6aa1f2;
+        --info-bg: #182c4d;
+        --on-brand: #0b1220;
+        --topbar-bg: #121b2e;
+        --btn-secondary-hover: #26365c;
+        --table-head: #1c263e;
+        --row-hover: #1d2741;
+        --shadow: rgba(0, 0, 0, .45);
+        --shadow-strong: rgba(0, 0, 0, .6);
+        --chip-active-bg: #e6ebf5;
+        --chip-active-fg: #0f1626;
+        --toast-bg: #26314d;
+        --toast-fg: #e6ebf5;
+        --toast-muted: rgba(230, 235, 245, .7);
+        --logo-bg: #ffffff;
+        color-scheme: dark;
+    }
+}
+
+:root[data-theme="dark"] {
+    --ink: #e6ebf5;
+    --ink-2: #b4bed3;
+    --ink-3: #8592ab;
+    --brand: #6f93e8;
+    --brand-strong: #8eabef;
+    --brand-soft: #1d2b4a;
+    --paper: #0f1626;
+    --surface: #172036;
+    --line: #2a3550;
+    --line-strong: #3a4766;
+    --ok: #3fbf98;
+    --ok-soft: #2f8a70;
+    --ok-bg: #12352c;
+    --warn: #e0a43a;
+    --warn-bg: #3a2c12;
+    --miss: #e2604b;
+    --miss-bg: #3d1d18;
+    --info: #6aa1f2;
+    --info-bg: #182c4d;
+    --on-brand: #0b1220;
+    --topbar-bg: #121b2e;
+    --btn-secondary-hover: #26365c;
+    --table-head: #1c263e;
+    --row-hover: #1d2741;
+    --shadow: rgba(0, 0, 0, .45);
+    --shadow-strong: rgba(0, 0, 0, .6);
+    --chip-active-bg: #e6ebf5;
+    --chip-active-fg: #0f1626;
+    --toast-bg: #26314d;
+    --toast-fg: #e6ebf5;
+    --toast-muted: rgba(230, 235, 245, .7);
+    --logo-bg: #ffffff;
+    color-scheme: dark;
 }
 
 /* =========================
@@ -132,7 +223,7 @@ button, input, select {
 
 .btn-primary {
     background: var(--brand);
-    color: #fff;
+    color: var(--on-brand);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -145,7 +236,7 @@ button, input, select {
 }
 
 .btn-secondary:hover:not(:disabled) {
-    background: #d9e1f3;
+    background: var(--btn-secondary-hover);
 }
 
 .btn-quiet {
@@ -188,7 +279,7 @@ button, input, select {
     justify-content: space-between;
     height: var(--topbar-height);
     padding: 0 var(--space-5);
-    background: var(--brand);
+    background: var(--topbar-bg);
     color: #fff;
 }
 
@@ -202,7 +293,7 @@ button, input, select {
     height: 36px;
     padding: 4px 8px;
     border-radius: var(--radius-sm);
-    background: #fff;   /* el logo está pensado para fondo claro */
+    background: var(--logo-bg);   /* el logo está pensado para fondo claro */
 }
 
 .brand-name {
@@ -466,7 +557,7 @@ button, input, select {
     padding: 6px 8px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: var(--surface, #fff);
+    background: var(--surface);
     color: var(--ink);
     font: inherit;
 }
@@ -888,13 +979,14 @@ button.hbar:hover .hbar-label {
 }
 
 .chip[aria-pressed="true"] {
-    border-color: var(--ink);
-    background: var(--ink);
-    color: #fff;
+    border-color: var(--chip-active-bg);
+    background: var(--chip-active-bg);
+    color: var(--chip-active-fg);
 }
 
 .chip[aria-pressed="true"] .chip-count {
-    color: rgba(255, 255, 255, .75);
+    color: var(--chip-active-fg);
+    opacity: .75;
 }
 
 .chip.priority[aria-pressed="false"] {
@@ -980,7 +1072,7 @@ button.hbar:hover .hbar-label {
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
     background: var(--surface);
-    box-shadow: 0 8px 24px rgba(20, 33, 61, .12);
+    box-shadow: 0 8px 24px var(--shadow);
 }
 
 .checklist {
@@ -1036,7 +1128,7 @@ select option.is-zero {
     padding: 0 6px;
     border-radius: 999px;
     background: var(--brand);
-    color: #fff;
+    color: var(--on-brand);
     font-size: 0.75rem;
 }
 
@@ -1067,7 +1159,7 @@ select option.is-zero {
     z-index: 1;
     padding: 0;
     border-bottom: 1px solid var(--line-strong);
-    background: #eef1f7;
+    background: var(--table-head);
     text-align: left;
     white-space: nowrap;
 }
@@ -1109,7 +1201,7 @@ select option.is-zero {
 }
 
 .grid tbody tr:hover td {
-    background: #f8f9fc;
+    background: var(--row-hover);
 }
 
 .grid tbody tr.is-priority td:first-child {
@@ -1180,7 +1272,7 @@ select option.is-zero {
 .pager button[aria-current="page"] {
     border-color: var(--brand);
     background: var(--brand);
-    color: #fff;
+    color: var(--on-brand);
 }
 
 .pager button:disabled {
@@ -1214,16 +1306,16 @@ select option.is-zero {
     padding: var(--space-3) var(--space-4);
     border-left: 4px solid var(--tone, var(--brand));
     border-radius: var(--radius-sm);
-    background: var(--ink);
-    color: #fff;
+    background: var(--toast-bg);
+    color: var(--toast-fg);
     font-size: var(--fs-sm);
-    box-shadow: 0 10px 30px rgba(20, 33, 61, .25);
+    box-shadow: 0 10px 30px var(--shadow-strong);
 }
 
 .toast button {
     border: 0;
     background: none;
-    color: rgba(255, 255, 255, .7);
+    color: var(--toast-muted);
     font-size: 18px;
     line-height: 1;
     cursor: pointer;
@@ -1345,4 +1437,51 @@ select option.is-zero {
 
 .selects .select {
     min-width: min(200px, 100%);
+}
+
+
+/* =========================
+   BOTÓN DE TEMA (claro / oscuro)
+   ========================= */
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.theme-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, .35);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .12);
+    color: #fff;
+    cursor: pointer;
+}
+
+.theme-toggle:hover {
+    background: rgba(255, 255, 255, .22);
+}
+
+.theme-toggle:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+.theme-toggle svg {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+}
+
+/* Sol en modo oscuro (para pasar a claro); luna en modo claro */
+.theme-toggle .icon-sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+:root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .theme-toggle .icon-sun { display: block; }
+    :root:not([data-theme="light"]) .theme-toggle .icon-moon { display: none; }
 }

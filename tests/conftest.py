@@ -14,6 +14,8 @@ def no_bitrix_api(monkeypatch):
     monkeypatch.setattr("src.api.routes.get_bitrix_repository", lambda: None)
     monkeypatch.setattr("src.orchestrator.get_metrocuadrado_repository", lambda: None)
     monkeypatch.setattr("src.api.routes.get_metrocuadrado_repository", lambda: None)
+    monkeypatch.setattr("src.orchestrator.get_sharepoint_repository", lambda: None)
+    monkeypatch.setattr("src.api.routes.get_sharepoint_repository", lambda: None)
 
 
 @pytest.fixture

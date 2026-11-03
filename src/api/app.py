@@ -10,6 +10,7 @@ from src.api.routes import router
 from src.config import STATIC_DIR
 from src.integrations.bitrix_client import BitrixError
 from src.integrations.metrocuadrado_client import MetrocuadradoError
+from src.integrations.sharepoint_client import SharePointError
 
 logger = logging.getLogger("comparador")
 
@@ -32,7 +33,7 @@ def _error(status_code, message):
 
 
 def create_app():
-    app = FastAPI(title="Comparador de Datos - Alberto Álvarez S.A.")
+    app = FastAPI(title="Radar de Leads - Alberto Álvarez S.A.")
 
     @app.middleware("http")
     async def no_cache(request: Request, call_next):
@@ -58,6 +59,12 @@ def create_app():
         """No se pudo iniciar sesión o descargar el reporte de Metrocuadrado."""
         logger.error("Error consultando Metrocuadrado: %s", exc)
         return _error(502, f"No se pudo traer Metrocuadrado: {str(exc).splitlines()[0]}")
+
+    @app.exception_handler(SharePointError)
+    async def handle_sharepoint_error(request: Request, exc: SharePointError):
+        """No se pudo leer la lista de la página web en SharePoint."""
+        logger.error("Error consultando SharePoint: %s", exc)
+        return _error(502, f"No se pudo traer la página web de SharePoint: {exc}")
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception):

@@ -1,6 +1,8 @@
-# Comparador de Datos - Alberto Álvarez S.A.
+# Radar de Leads - Alberto Álvarez S.A.
 
-Aplicación web interna de Alberto Álvarez S.A. para **cruzar, normalizar y comparar** las bases telefónicas de prospectos que llegan de portales inmobiliarios externos contra los registros internos de los CRMs de la compañía (Palomma y Bitrix24).
+> Antes llamado "Comparador de datos". El repositorio y la carpeta conservan el nombre `comparador_datos`.
+
+Aplicación web interna de Alberto Álvarez S.A. para **cruzar, normalizar y comparar** los leads que llegan de los portales inmobiliarios y de la página web contra los CRMs de la compañía (Palomma y Bitrix24), y encontrar los que no quedaron registrados. El cruce usa teléfono, @usuario de WhatsApp y BSUID.
 
 ---
 
@@ -8,6 +10,7 @@ Aplicación web interna de Alberto Álvarez S.A. para **cruzar, normalizar y com
 
 * **Backend (API):** FastAPI (Python 3)
 * **Procesamiento de datos:** Pandas, Openpyxl (generación de Excel)
+* **Integraciones:** Bitrix24 (webhook REST), Metrocuadrado (conexión directa) y SharePoint (Microsoft Graph), con Requests y lxml
 * **Frontend:** JavaScript, HTML5 y CSS3 sin frameworks
 
 ---
@@ -26,10 +29,11 @@ Aplicación web interna de Alberto Álvarez S.A. para **cruzar, normalizar y com
      * Búsqueda: acepta teléfonos con espacios.
      * Orden por columna y paginación.
    * **Descargas:** "Descargar esta vista" baja en Excel exactamente lo que se ve con los filtros aplicados, y "Descargar todo" baja el resultado completo.
-4. **Bitrix por API:** si no se sube el archivo de Bitrix, los prospectos y contactos se descargan directamente de Bitrix24 (ver sección [API de Bitrix](#api-de-bitrix)).
+4. **Fuentes automáticas:** si no se sube el archivo, la app trae los datos sola: prospectos y contactos de **Bitrix24** por API, el reporte de **Metrocuadrado** y la lista de la **Página web** (SharePoint). Ver las secciones de cada integración más abajo.
 5. **Archivos tal como llegan:** Excel, HTML exportado como `.xls` (Bitrix) y CSV con `,` o `;` en UTF-8 o codificación de Windows (CSV guardado desde Excel en español). Si un portal pone un título antes de la tabla, el encabezado se busca en las primeras filas. En el modo de portales basta con subir uno o varios portales; no hacen falta los cuatro.
 6. **Mensajes de error claros:** si a un archivo le falta una columna, no tiene ningún teléfono válido o no se puede leer, la pantalla dice cuál y por qué.
-7. **Sin caché en el navegador:** el servidor obliga al navegador a cargar siempre la versión más reciente de la página.
+7. **Modo claro y oscuro:** sigue el tema del sistema y se puede cambiar con el botón de la barra superior; la elección se recuerda.
+8. **Sin caché en el navegador:** el servidor obliga al navegador a cargar siempre la versión más reciente de la página.
 
 ---
 
@@ -78,14 +82,14 @@ comparador_datos/
 ├── main.py                     # Punto de entrada: uvicorn main:app
 ├── requirements.txt            # Dependencias para ejecutar la app
 ├── requirements-dev.txt        # Dependencias para correr las pruebas
-├── .env                        # Webhook de Bitrix y cuenta de Metrocuadrado (privado, no se sube a git)
+├── .env                        # Credenciales de Bitrix, Metrocuadrado y Microsoft Graph (privado, no se sube a git)
 ├── .env.example                # Plantilla del .env
 │
 ├── src/
 │   ├── config.py               # Rutas y constantes de negocio (estados, columnas, etc.)
 │   ├── loaders.py              # Lectura de archivos subidos (Excel, CSV, HTML de Bitrix)
 │   ├── orchestrator.py         # Decide el modo y ejecuta la comparación
-│   ├── exports.py              # Filtro de estados y generación del Excel
+│   ├── exports.py              # Generación del Excel que se descarga
 │   │
 │   ├── api/                    # Capa web
 │   │   ├── app.py              # Crea la app: middleware, errores, estáticos
@@ -101,7 +105,9 @@ comparador_datos/
 │   │   ├── bitrix_client.py    # Cliente de la API REST de Bitrix24 (lotes, reintentos)
 │   │   ├── bitrix_repository.py# Prospectos/Contactos como DataFrame + caché
 │   │   ├── metrocuadrado_client.py     # Metrocuadrado: inicio de sesión CAS + reporte reportxls
-│   │   └── metrocuadrado_repository.py # Reporte de Metrocuadrado como DataFrame + caché
+│   │   ├── metrocuadrado_repository.py # Reporte de Metrocuadrado como DataFrame + caché
+│   │   ├── sharepoint_client.py        # Página web: lista InboxCorreos por Microsoft Graph
+│   │   └── sharepoint_repository.py    # Lista de SharePoint como DataFrame + caché
 │   │
 │   ├── sources/                # Una función por fuente de datos
 │   │   ├── portals.py          # Ciencuadras, FincaRaíz, Metrocuadrado, Página Web
@@ -128,7 +134,8 @@ comparador_datos/
 │
 ├── scripts/
 │   ├── validar_bitrix.py       # Validación con datos reales (ver "API de Bitrix")
-│   └── probar_metrocuadrado.py # Prueba la conexión directa con Metrocuadrado
+│   ├── probar_metrocuadrado.py # Prueba la conexión directa con Metrocuadrado
+│   └── probar_sharepoint.py    # Prueba la conexión con la lista InboxCorreos
 │
 └── tests/                      # Pruebas automáticas (pytest)
 ```
@@ -138,7 +145,7 @@ comparador_datos/
 | Si necesitas...                                             | Edita                          |
 |-------------------------------------------------------------|--------------------------------|
 | Columna de teléfono de Metrocuadrado (formato **anterior**, sin encabezado) | `src/config.py` → `METRO_TEL_COL`. El formato actual (`contactos_recibidos`, con encabezado *Telefono*) se detecta solo. |
-| Cambiar los estados del reporte filtrado                    | `src/config.py` → `EXPORT_FILTER_STATES` |
+| Cambiar los estados del atajo "Pre-cita, Redirección e Inactivo" | `static/js/modes.js` → `PRESET_STATES` |
 | Cambiar los estados "prioritarios" de las métricas          | `src/config.py` → `PRIORITY_STATES` |
 | Agregar un nombre posible para la columna del vendedor      | `src/config.py` → `VENDOR_COLUMN_OPTIONS` |
 | Cambiar cómo se limpia un teléfono                          | `src/cleaning/phones.py`       |
@@ -159,11 +166,12 @@ comparador_datos/
     ```bash
     pip install -r requirements.txt
     ```
-3. **Levantar el servidor** (desde la raíz del proyecto)
+3. **Configurar las credenciales:** copiar `.env.example` como `.env` y completar los datos de Bitrix, Metrocuadrado y Microsoft Graph (cada uno es opcional: lo que falte se sube como archivo).
+4. **Levantar el servidor** (desde la raíz del proyecto)
     ```bash
-    uvicorn main:app --reload
+    python -m uvicorn main:app --reload
     ```
-4. Abrir en el navegador: 👉 `http://127.0.0.1:8000`
+5. Abrir en el navegador: 👉 `http://127.0.0.1:8000`
 
 ---
 
@@ -218,10 +226,10 @@ Los clientes que escriben por WhatsApp sin mostrar su número se identifican con
 
 ## Metrocuadrado sin subir el archivo (conexión directa)
 
-Metrocuadrado no tiene API, pero su página usa formularios normales. Con `METRO_USUARIO` y `METRO_CLAVE` en el `.env`, la app hace lo mismo que una persona, pero con peticiones HTTP directas y sin abrir navegador:
+Metrocuadrado no tiene API. Con `METRO_USUARIO` y `METRO_CLAVE` en el `.env`, la app hace lo mismo que la página, pero con peticiones HTTP directas y sin abrir navegador:
 
 1. Inicia sesión en el CAS de Metrocuadrado (`/cas/login`) y guarda la cookie de sesión en memoria.
-2. Abre la página de contactos, llena las fechas del formulario "Descargar reporte" y recibe el Excel.
+2. Pide el Excel como lo hace el botón "Descargar": `reportxls?startDate=dd-mm-aaaa&endDate=dd-mm-aaaa`. Solo acepta el archivo si sus contactos están dentro de las fechas pedidas.
 
 En el modo **Portales**, si no subes el archivo de Metrocuadrado, la casilla dice "Se trae solo de Metrocuadrado" y aparece el periodo a consultar (por defecto, los últimos 30 días). El reporte se guarda en memoria durante `BITRIX_CACHE_MINUTES` para el mismo periodo; "Volver a consultar" lo trae de nuevo. Si subes el archivo, se usa el archivo.
 
@@ -231,20 +239,47 @@ Para probar la conexión sin abrir la app (muestra solo conteos):
 python -m scripts.probar_metrocuadrado --dias 7
 ```
 
-Si Metrocuadrado cambia su página, el error muestra los nombres de los campos que encontró (nunca valores) para ajustar `src/integrations/metrocuadrado_client.py`.
+Si Metrocuadrado cambia la dirección o los parámetros del reporte, el error lo indica; se ajusta en `src/integrations/metrocuadrado_client.py` (`REPORT_PATH`, `REPORT_PARAMS`, `REPORT_DATE_FORMAT`).
 
-**Ciencuadras, FincaRaíz y Página web** se siguen subiendo como archivo (Excel o CSV exportado del portal). Ciencuadras protege su API y su página contra accesos automatizados, así que la forma sostenible de traerlo solo es pedirle una integración oficial.
+**Ciencuadras y FincaRaíz** se siguen subiendo como archivo (Excel o CSV exportado del portal). Ciencuadras protege su API y su página contra accesos automatizados, así que la forma sostenible de traerlo solo es pedirle una integración oficial.
+
+---
+
+## Página web sin subir el archivo (SharePoint por Microsoft Graph)
+
+Los contactos de la página web llegan a la lista **InboxCorreos** de SharePoint. La app la lee con **Microsoft Graph**, la API oficial de Microsoft, usando una aplicación registrada por TI en Entra ID con el permiso **Sites.Selected** y rol de **solo lectura** sobre ese sitio.
+
+1. Pon en el `.env` los datos que entregó TI: `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID` y `GRAPH_CLIENT_SECRET` (el secreto vence; la fecha la informa TI).
+2. En el modo **Portales**, si no subes el archivo de Página web, la casilla dice "Se trae de SharePoint (InboxCorreos)" y se consulta al darle **Comparar**, con el mismo periodo que Metrocuadrado.
+3. Se guarda en memoria durante `BITRIX_CACHE_MINUTES` para el mismo periodo; "Volver a consultar" la trae de nuevo.
+
+Para probar la conexión sin abrir la app (muestra los nombres de las columnas y conteos, nunca datos de clientes):
+
+```bash
+python -m scripts.probar_sharepoint --dias 7
+```
+
+Si la lista o el sitio cambian, se ajustan con `WEB_SITE_URL` y `WEB_LIST_NAME` en el `.env`.
 
 ---
 
 ## Pruebas
+
+Las pruebas y los scripts de `scripts/` no se ejecutan cuando corre la app ni la hacen más lenta: sirven para verificar que un cambio no rompa nada y para diagnosticar las conexiones. Para producción solo se necesita `requirements.txt` (no `requirements-dev.txt`).
 
 ```bash
 pip install -r requirements-dev.txt
 pytest
 ```
 
-Las pruebas crean archivos de ejemplo (teléfonos vacíos o con espacios, notación científica, prefijo 57, HTML de Bitrix, CSV con `;`, portales con título antes de la tabla, etc.) y verifican la limpieza, cada fuente, la API de Bitrix simulada, el script de validación y los endpoints.
+Para levantar la app después de las pruebas:
+
+```bash
+python -m uvicorn main:app --reload
+# luego abrir http://127.0.0.1:8000
+```
+
+Las pruebas crean archivos de ejemplo (teléfonos vacíos o con espacios, notación científica, prefijo 57, HTML de Bitrix, CSV con `;`, portales con título antes de la tabla, etc.) y verifican la limpieza, cada fuente, el script de validación, los endpoints y las tres integraciones contra servidores simulados (Bitrix24, Metrocuadrado y Microsoft Graph). Nunca llaman a los servicios reales.
 
 ---
 
@@ -254,9 +289,9 @@ Las pruebas crean archivos de ejemplo (teléfonos vacíos o con espacios, notaci
 |---|---|
 | `GET /` | Página principal |
 | `GET /bitrix/status` | Si la API de Bitrix está configurada y qué datos hay en caché |
+| `GET /portales/status` | Qué portales se traen solos (Metrocuadrado, Página web) |
 | `POST /api/comparar` | Ejecuta la comparación y devuelve el resultado completo (columnas + filas) y las métricas |
 | `POST /api/exportar` | Recibe las filas que se ven en pantalla y devuelve el Excel |
-| `POST /process-preview`, `/process-excel`, `/process-excel-filtered` | Endpoints anteriores, se mantienen por compatibilidad |
 
 La columna **Resultado** clasifica cada registro:
 

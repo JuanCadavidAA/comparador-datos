@@ -20,6 +20,7 @@ class ComparisonRequest:
     refresh_bitrix: bool = False                   # ignorar la caché y volver a consultar la API
     metro_desde: str = ""                          # fechas del reporte de Metrocuadrado (AAAA-MM-DD)
     metro_hasta: str = ""
+    web_por_fechas: bool = False                   # aplicar el periodo también a la página web
 
 
 def comparison_request(
@@ -27,6 +28,7 @@ def comparison_request(
     actualizar_bitrix: bool = Form(False),
     metro_desde: str = Form(""),
     metro_hasta: str = Form(""),
+    web_por_fechas: bool = Form(False),
     palomma: UploadFile = File(...),
     bitrix: UploadFile | None = File(None),
     bitrix_contactos: UploadFile | None = File(None),
@@ -48,4 +50,5 @@ def comparison_request(
         refresh_bitrix=actualizar_bitrix,
         metro_desde=metro_desde,
         metro_hasta=metro_hasta,
+        web_por_fechas=web_por_fechas,
     )

@@ -16,12 +16,12 @@ from pydantic import BaseModel, Field
 
 from src.api.dependencies import ComparisonRequest, comparison_request
 from src.config import BITRIX_CACHE_MINUTES, STATIC_DIR
-from src.exports import filter_by_export_states, to_excel_bytes
+from src.exports import to_excel_bytes
 from src.integrations.bitrix_repository import get_bitrix_repository
 from src.integrations.metrocuadrado_repository import get_metrocuadrado_repository
+from src.integrations.sharepoint_repository import get_sharepoint_repository
 from src.orchestrator import run_comparison
 
-PREVIEW_ROWS = 20
 MAX_EXPORT_ROWS = 300_000
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -67,7 +67,7 @@ def bitrix_status():
 @router.get("/portales/status")
 def portals_status():
     """Qué portales se pueden traer solos (sin subir el archivo)."""
-    return {"metro": get_metrocuadrado_repository() is not None}
+    return {"metro": get_metrocuadrado_repository() is not None, "web": get_sharepoint_repository() is not None}
 
 
 @router.post("/api/comparar")
@@ -89,31 +89,3 @@ def export(body: ExportRequest):
     if any(len(row) != len(body.columnas) for row in body.filas):
         raise ValueError("Cada fila debe tener el mismo número de valores que columnas")
     return _excel_response(pd.DataFrame(body.filas, columns=body.columnas), body.nombre)
-
-
-# =========================
-# ENDPOINTS ANTERIORES (se mantienen por compatibilidad)
-# =========================
-@router.post("/process-preview")
-def process_preview(request: ComparisonRequest = Depends(comparison_request)):
-    """Métricas + primeras filas del resultado para mostrar en pantalla."""
-    result, metrics = run_comparison(request)
-    return {
-        "success": True,
-        "data": result.head(PREVIEW_ROWS).to_dict(orient="records"),
-        "metrics": metrics,
-    }
-
-
-@router.post("/process-excel")
-def process_excel(request: ComparisonRequest = Depends(comparison_request)):
-    """Resultado completo en Excel."""
-    result, _ = run_comparison(request)
-    return _excel_response(result, "resultado.xlsx")
-
-
-@router.post("/process-excel-filtered")
-def process_excel_filtered(request: ComparisonRequest = Depends(comparison_request)):
-    """Resultado filtrado por los estados de interés de Palomma."""
-    result, _ = run_comparison(request)
-    return _excel_response(filter_by_export_states(result), "resultado_filtrado.xlsx")

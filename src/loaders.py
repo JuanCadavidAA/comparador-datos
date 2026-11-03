@@ -1,5 +1,7 @@
 """Lectura de los archivos subidos (Excel, CSV o Excel 'falso' en HTML que exporta Bitrix)."""
 
+import warnings
+
 import pandas as pd
 
 CSV_EXTENSIONS = (".csv", ".txt")
@@ -36,7 +38,10 @@ def read_upload(upload, label, header="infer"):
     try:
         if name.endswith(CSV_EXTENSIONS):
             return _read_csv(file, header)
-        return pd.read_excel(file, header=0 if header == "infer" else header)
+        with warnings.catch_warnings():
+            # Los Excel que generan los portales no traen estilo por defecto; openpyxl solo avisa
+            warnings.filterwarnings("ignore", message="Workbook contains no default style")
+            return pd.read_excel(file, header=0 if header == "infer" else header)
     except Exception:
         file.seek(0)
         try:

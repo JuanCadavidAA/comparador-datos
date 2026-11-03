@@ -1,4 +1,4 @@
-"""Conexión directa con Metrocuadrado, probada contra un servidor simulado (CAS + página de contactos)."""
+"""Conexión directa con Metrocuadrado, probada contra un servidor simulado (CAS + reportxls)."""
 
 import io
 from datetime import date
@@ -16,28 +16,19 @@ CONTACTS = f"{BASE}/inmobiliarias/admin/propertymailregistration/index.do"
 
 LOGIN_HTML = """<html><body><h1>Inicia sesión</h1>
 <form id="fm1" method="post" action="/cas/login?service=x">
-  <input id="username" name="username" type="text" placeholder="Correo electrónico o usuario">
+  <input id="username" name="username" type="text">
   <input id="password" name="password" type="password">
   <input type="hidden" name="execution" value="e1s1">
   <input type="hidden" name="_eventId" value="submit">
   <button type="submit">Ingresar</button>
 </form></body></html>"""
 
-CONTACTS_HTML = """<html><body><h1>Contactos</h1>
-<form action="buscar.do" method="get"><input name="q" type="text"></form>
-<div class="modal"><form action="exportarReporte.do" method="post">
-  <label>Desde <input type="text" name="fechaInicial" id="fechaInicial" {placeholder}></label>
-  <label>Hasta <input type="text" name="fechaFinal" id="fechaFinal" {placeholder}></label>
-  <input type="hidden" name="formato" value="xls">
-  <button type="submit">Descargar</button>
-</form></div></body></html>"""
 
-
-def excel_bytes():
+def report(dates):
     buffer = io.BytesIO()
-    pd.DataFrame([["Nombre", "Telefono", "Correo electrónico", "Inmueble", "Fecha"],
-                  ["A", "3001112233", "a@x.co", "1", "x"],
-                  ["B", "3209998877", "b@x.co", "2", "x"]]).to_excel(buffer, index=False, header=False)
+    rows = [["Nombre", "Telefono", "Correo electrónico", "Inmueble", "Fecha"]]
+    rows += [[f"N{i}", f"30011122{i:02d}", "x@x.co", "1", d] for i, d in enumerate(dates)]
+    pd.DataFrame(rows).to_excel(buffer, index=False, header=False)
     return buffer.getvalue()
 
 
@@ -49,80 +40,122 @@ class Resp:
 
 
 class FakeMetro:
-    """Imita a Metrocuadrado: CAS redirige a la página de contactos y el formulario devuelve el Excel."""
+    """
+    Imita a Metrocuadrado: sin sesión, todo redirige al CAS. Con sesión, reportxls responde
+    200 vacío y sin tipo (como el real) hasta que se abre la página de contactos; después
+    devuelve el Excel si recibe startDate/endDate en formato dd-mm-aaaa.
+    """
 
-    def __init__(self, logged=False, password="clave", placeholder="", report_form=True):
+    def __init__(self, logged=False, password="clave", dates=("15/10/2026 10:30", "18/10/2026 09:00"),
+                 empty_after_login=False):
         self.headers = {}
-        self.logged = logged
-        self.password = password
-        self.placeholder = placeholder
-        self.report_form = report_form
+        self.logged, self.password, self.dates = logged, password, list(dates)
+        self.empty_after_login = empty_after_login
         self.logins = 0
+        self.contacts_opened = False
+        self.pages = 0
         self.report_requests = []
 
-    def get(self, url, timeout=None, params=None, headers=None):
+    def request(self, method, url, timeout=None, params=None, data=None, headers=None):
         path = urlsplit(url).path
-        if path.endswith("reportxls"):                  # versión anterior de la página: no existe
-            return Resp(url, "<html>No encontrado</html>", status=404)
-        if path == "/cas/login":
+        if method == "GET" and path == "/cas/login":
             return Resp(LOGIN, LOGIN_HTML)
-        if path.endswith("index.do"):
-            if not self.logged:
-                return Resp(LOGIN, LOGIN_HTML)   # redirección a CAS
-            body = CONTACTS_HTML.format(placeholder=self.placeholder) if self.report_form else "<html>Contactos</html>"
-            return Resp(CONTACTS, body)
-        raise AssertionError(f"GET inesperado {url}")
-
-    def post(self, url, data=None, timeout=None):
-        path = urlsplit(url).path
-        if path == "/cas/login":
+        if method == "POST" and path == "/cas/login":
             self.logins += 1
             assert data["execution"] == "e1s1" and data["_eventId"] == "submit"
             if data["username"] == "inmobiliaria" and data["password"] == self.password:
-                self.logged = True
-                return Resp(CONTACTS, CONTACTS_HTML.format(placeholder=self.placeholder))
+                self.logged, self.contacts_opened = True, False
+                return Resp(CONTACTS, "" if self.empty_after_login else "<html>Bienvenido</html>")
             return Resp(LOGIN, LOGIN_HTML)
-        if path.endswith("exportarReporte.do"):
-            self.report_requests.append(dict(data))
-            return Resp(url, content=excel_bytes(), headers={
+        if method == "GET" and path.endswith("index.do"):
+            if not self.logged:
+                return Resp(LOGIN, LOGIN_HTML)
+            self.pages += 1
+            self.contacts_opened = True
+            return Resp(CONTACTS, "<html>Contactos</html>")
+        if method == "GET" and path.endswith("reportxls"):
+            if not self.logged:
+                return Resp(LOGIN, LOGIN_HTML)
+            self.report_requests.append(dict(params))
+            if not self.contacts_opened:
+                return Resp(url, "", headers={})
+            if set(params) != {"startDate", "endDate"} or "-" not in params["startDate"]:
+                return Resp(url, "<html>No encontrado</html>", status=404)
+            return Resp(url, content=report(self.dates), headers={
                 "Content-Type": "application/vnd.ms-excel",
-                "Content-Disposition": 'attachment; filename="contactos_recibidos.xlsx"'})
-        raise AssertionError(f"POST inesperado {url}")
+                "Content-Disposition": "attachment; filename=listadoContactos.xls"})
+        raise AssertionError(f"{method} inesperado {url}")
 
 
 def client_for(fake, password="clave"):
     return MetrocuadradoClient("inmobiliaria", password, session=fake, login_url=LOGIN, contacts_url=CONTACTS)
 
 
-def test_logs_in_with_cas_and_downloads_report():
+def test_logs_in_with_cas_and_downloads_with_dashed_dates():
     fake = FakeMetro()
-    content, filename = client_for(fake).download_report(date(2026, 9, 15), date(2026, 10, 20))
+    content, filename = client_for(fake).download_report(date(2026, 10, 14), date(2026, 10, 20))
     assert fake.logins == 1
-    assert fake.report_requests == [{"fechaInicial": "15/09/2026", "fechaFinal": "20/10/2026", "formato": "xls"}]
-    assert filename == "contactos_recibidos.xlsx" and content[:2] == b"PK"
+    assert fake.report_requests == [{"startDate": "14-10-2026", "endDate": "20-10-2026"}]
+    assert filename == "listadoContactos.xls" and content[:2] == b"PK"
 
 
 def test_reuses_session_without_logging_in_again():
     fake = FakeMetro(logged=True)
-    client_for(fake).download_report(date(2026, 10, 20), date(2026, 10, 20))
-    assert fake.logins == 0
+    client = client_for(fake)
+    client.download_report(date(2026, 10, 14), date(2026, 10, 20))
+    client.download_report(date(2026, 10, 1), date(2026, 10, 20))
+    assert fake.logins == 0 and fake.pages == 1 and len(fake.report_requests) == 2
 
 
-def test_iso_dates_when_the_field_asks_for_them():
-    fake = FakeMetro(logged=True, placeholder='placeholder="aaaa-mm-dd"')
-    client_for(fake).download_report(date(2026, 10, 1), date(2026, 10, 20))
-    assert fake.report_requests[0]["fechaInicial"] == "2026-10-01"
+def test_opens_contacts_page_before_the_report():
+    """Lo que falló con el Metrocuadrado real: sin abrir antes la página, el reporte llega vacío."""
+    fake = FakeMetro()
+    client_for(fake).download_report(date(2026, 10, 14), date(2026, 10, 20))
+    assert fake.logins == 1 and fake.pages == 1 and len(fake.report_requests) == 1
+
+
+def test_expired_session_logs_in_again():
+    fake = FakeMetro()
+    client = client_for(fake)
+    client.download_report(date(2026, 10, 14), date(2026, 10, 20))
+    fake.logged = False                                # la sesión vence en Metrocuadrado
+    content, _ = client.download_report(date(2026, 10, 14), date(2026, 10, 20))
+    assert content[:2] == b"PK" and fake.logins == 2
+
+
+def test_login_tolerates_an_empty_response_after_sending_the_form():
+    """En el CAS real, la respuesta final del inicio de sesión puede venir vacía."""
+    fake = FakeMetro(empty_after_login=True)
+    content, _ = client_for(fake).download_report(date(2026, 10, 14), date(2026, 10, 20))
+    assert content[:2] == b"PK" and fake.logins == 1
 
 
 def test_wrong_password_gives_clear_error():
     with pytest.raises(MetrocuadradoError, match="no aceptó el usuario o la clave"):
-        client_for(FakeMetro(), password="mala").download_report(date(2026, 10, 20), date(2026, 10, 20))
+        client_for(FakeMetro(), password="mala").download_report(date(2026, 10, 14), date(2026, 10, 20))
 
 
-def test_missing_report_form_lists_fields_without_values():
-    with pytest.raises(MetrocuadradoError) as error:
-        client_for(FakeMetro(logged=True, report_form=False)).download_report(date(2026, 10, 20), date(2026, 10, 20))
-    assert "Descargar reporte" in str(error.value)
+def test_report_that_ignores_dates_is_rejected():
+    fake = FakeMetro(logged=True, dates=["02/01/2025 08:00"])
+    with pytest.raises(MetrocuadradoError, match="fuera de las fechas"):
+        client_for(fake).download_report(date(2026, 10, 14), date(2026, 10, 20))
+
+
+def test_empty_period_is_accepted():
+    fake = FakeMetro(logged=True, dates=[])
+    content, _ = client_for(fake).download_report(date(2026, 10, 14), date(2026, 10, 20))
+    assert content[:2] == b"PK"
+
+
+def test_changed_page_gives_clear_error():
+    class Changed(FakeMetro):
+        def request(self, method, url, **kwargs):
+            if urlsplit(url).path.endswith("reportxls"):
+                return Resp(url, "<html>No encontrado</html>", status=404)
+            return super().request(method, url, **kwargs)
+
+    with pytest.raises(MetrocuadradoError, match="respuesta 404"):
+        client_for(Changed(logged=True)).download_report(date(2026, 10, 14), date(2026, 10, 20))
 
 
 def test_repository_caches_the_same_range():
@@ -162,134 +195,3 @@ def test_metro_dates_default_and_validation():
     assert metro_dates("", "", today=date(2026, 10, 20)) == (date(2026, 9, 21), date(2026, 10, 20))
     with pytest.raises(ValueError):
         metro_dates("2026-10-20", "2026-10-01")
-
-
-
-# =========================
-# BOTÓN "DESCARGAR" CON data-url (cómo funciona la página real)
-# =========================
-BUTTON_HTML = """<html><body>
-<form class="form-horizontal"><input id="fechaDesdeReport" type="text" class="form-control fecha_campo">
-<input id="fechaHastaReport" type="text" class="form-control fecha_campo"></form>
-<form method="post"><input type="hidden" name="_csrf" value="tok"></form>
-<button type="button" class="btn btn-default" id="downloadReportCalendar"
-        data-url="/inmobiliarias/admin/propertymailregistration/reportxls" data-dismiss="modal">Descargar</button>
-</body></html>"""
-
-
-def report_with_dates(dates):
-    buffer = io.BytesIO()
-    rows = [["Nombre", "Telefono", "Correo electrónico", "Inmueble", "Fecha"]]
-    rows += [[f"N{i}", f"30011122{i:02d}", "x@x.co", "1", d] for i, d in enumerate(dates)]
-    pd.DataFrame(rows).to_excel(buffer, index=False, header=False)
-    return buffer.getvalue()
-
-
-class FakeMetroButton(FakeMetro):
-    """La página real: el Excel sale de reportxls?startDate=dd-mm-aaaa&endDate=dd-mm-aaaa."""
-
-    expected = ("startDate", "endDate", "-")
-
-    def __init__(self, contacts_in_range=True, **kwargs):
-        super().__init__(logged=True, **kwargs)
-        self.contacts_in_range = contacts_in_range
-        self.calls = []
-
-    def get(self, url, timeout=None, params=None, headers=None):
-        if urlsplit(url).path.endswith("reportxls"):
-            self.calls.append(dict(params or {}))
-            first, second, sep = self.expected
-            understood = set(params or {}) == {first, second} and sep in params[first]
-            if understood:
-                dates = ["15/10/2026 10:30", "18/10/2026 09:00"] if self.contacts_in_range else []
-            else:
-                dates = ["02/01/2025 08:00", "18/10/2026 09:00"]     # ignora las fechas: trae todo
-            if not understood:
-                return Resp(url, "<html>No encontrado</html>", status=404)
-            return Resp(url, content=report_with_dates(dates), headers={
-                "Content-Type": "application/vnd.ms-excel",
-                "Content-Disposition": "attachment; filename=reporte.xls"})
-        if url.endswith("index.do"):
-            return Resp(CONTACTS, BUTTON_HTML)
-        return super().get(url, timeout, params)
-
-    def post(self, url, data=None, timeout=None, headers=None):
-        if urlsplit(url).path.endswith("reportxls"):
-            return Resp(url, "<html>error</html>", status=405)
-        return super().post(url, data, timeout)
-
-
-def test_button_report_uses_startdate_enddate_with_dashes():
-    """Lo que hace propertyMailRegistration.js: una sola petición GET con fechas dd-mm-aaaa."""
-    fake = FakeMetroButton()
-    content, filename = client_for(fake).download_report(date(2026, 9, 20), date(2026, 10, 20))
-    assert fake.calls == [{"startDate": "20-09-2026", "endDate": "20-10-2026"}]
-    assert filename == "reporte.xls" and content[:2] == b"PK"
-
-
-def test_fast_path_skips_the_contacts_page_and_logs_in_when_needed():
-    class Counting(FakeMetroButton):
-        def __init__(self):
-            super().__init__()
-            self.logged = False
-            self.pages = 0
-
-        def get(self, url, timeout=None, params=None, headers=None):
-            if urlsplit(url).path.endswith("reportxls") and not self.logged:
-                return Resp(LOGIN, LOGIN_HTML)              # sin sesión: CAS
-            if url.endswith("index.do"):
-                self.pages += 1
-            return super().get(url, timeout, params, headers)
-
-    fake = Counting()
-    client_for(fake).download_report(date(2026, 10, 14), date(2026, 10, 20))
-    assert fake.logins == 1 and fake.pages == 0          # nunca abrió la página de contactos
-
-
-def test_button_report_finds_new_parameters_if_metrocuadrado_changes_them():
-    class Changed(FakeMetroButton):
-        expected = ("fechaInicio", "fechaFin", "/")
-
-    fake = Changed()
-    client = client_for(fake)
-    client.download_report(date(2026, 10, 14), date(2026, 10, 20))
-    assert fake.calls[-1] == {"fechaInicio": "14/10/2026", "fechaFin": "20/10/2026"}
-    assert client.report_params == ("GET", ("fechaInicio", "fechaFin"), "%d/%m/%Y")
-
-    fake.calls.clear()
-    client.download_report(date(2026, 10, 1), date(2026, 10, 20))   # ya aprendido: una sola petición
-    assert fake.calls == [{"fechaInicio": "01/10/2026", "fechaFin": "20/10/2026"}]
-
-
-def test_button_report_never_accepts_a_report_that_ignores_dates():
-    class IgnoresDates(FakeMetroButton):
-        def get(self, url, timeout=None, params=None, headers=None):
-            if urlsplit(url).path.endswith("reportxls"):
-                return Resp(url, content=report_with_dates(["02/01/2025 08:00"]),
-                            headers={"Content-Type": "application/vnd.ms-excel"})
-            return super().get(url, timeout, params)
-
-    with pytest.raises(MetrocuadradoError, match="ninguna de las combinaciones"):
-        client_for(IgnoresDates()).download_report(date(2026, 10, 14), date(2026, 10, 20))
-
-
-
-def test_login_tolerates_an_empty_response_after_sending_the_form():
-    """En el CAS real, la respuesta final del inicio de sesión puede venir vacía."""
-    class EmptyAfterLogin(FakeMetroButton):
-        def __init__(self):
-            super().__init__()
-            self.logged = False
-
-        def get(self, url, timeout=None, params=None, headers=None):
-            if urlsplit(url).path.endswith("reportxls") and not self.logged:
-                return Resp(LOGIN, LOGIN_HTML)
-            return super().get(url, timeout, params, headers)
-
-        def post(self, url, data=None, timeout=None, headers=None):
-            response = super().post(url, data, timeout, headers)
-            return Resp(response.url, "") if urlsplit(url).path == "/cas/login" else response
-
-    fake = EmptyAfterLogin()
-    content, _ = client_for(fake).download_report(date(2026, 10, 14), date(2026, 10, 20))
-    assert content[:2] == b"PK" and fake.logins == 1

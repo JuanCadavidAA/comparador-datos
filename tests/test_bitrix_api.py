@@ -4,8 +4,8 @@ import re
 
 import pytest
 
-from src.integrations.bitrix_client import BitrixClient, BitrixError
 from src.cleaning.identity import KEY_BSUID, KEY_PHONE, KEY_USERNAME
+from src.integrations.bitrix_client import BitrixClient, BitrixError
 from src.integrations.bitrix_repository import BitrixRepository, contacts_to_frame, fetch_leads, leads_to_frame
 from src.sources.bitrix import contacts_index, prospects_index
 
@@ -211,8 +211,8 @@ def fake_api(monkeypatch):
     return fake
 
 
-def test_preview_uses_api_when_no_bitrix_file(post_files, fake_api):
-    body = post_files("/process-preview", "completo", ["ciencuadras", "fincaraiz", "metro", "web", "palomma"]).json()
+def test_compare_uses_api_when_no_bitrix_file(post_files, fake_api):
+    body = post_files("/api/comparar", "completo", ["ciencuadras", "fincaraiz", "metro", "web", "palomma"]).json()
 
     assert body["success"] is True
     assert body["metrics"]["coinciden_bitrix"] == 1        # 3001111111 está en la API simulada
@@ -220,14 +220,14 @@ def test_preview_uses_api_when_no_bitrix_file(post_files, fake_api):
 
 
 def test_uploaded_file_takes_priority_over_api(post_files, fake_api):
-    body = post_files("/process-preview", "completo",
+    body = post_files("/api/comparar", "completo",
                       ["ciencuadras", "fincaraiz", "metro", "web", "palomma", "bitrix"]).json()
     assert body["metrics"]["fuente_bitrix"].startswith("Prospectos: archivo")
     assert "Contactos: API" in body["metrics"]["fuente_bitrix"]   # contactos sin archivo -> API
 
 
 def test_palomma_bitrix_mode_uses_api_for_prospects_and_contacts(post_files, fake_api):
-    body = post_files("/process-preview", "palomma_bitrix", ["palomma"]).json()
+    body = post_files("/api/comparar", "palomma_bitrix", ["palomma"]).json()
     assert body["metrics"]["en_prospectos"] == 2
     assert body["metrics"]["fuente_bitrix"].startswith("Prospectos: API")
     assert "Contactos: API" in body["metrics"]["fuente_bitrix"]
@@ -238,7 +238,7 @@ def test_bitrix_status_endpoint(client, fake_api):
 
 
 def test_missing_bitrix_file_without_api_gives_clear_error(post_files):
-    response = post_files("/process-preview", "completo", ["ciencuadras", "fincaraiz", "metro", "web", "palomma"])
+    response = post_files("/api/comparar", "completo", ["ciencuadras", "fincaraiz", "metro", "web", "palomma"])
     assert response.status_code == 400
     assert "BITRIX_WEBHOOK_URL" in response.json()["error"]
 
@@ -246,7 +246,7 @@ def test_missing_bitrix_file_without_api_gives_clear_error(post_files):
 def test_bitrix_failure_returns_502(post_files, monkeypatch):
     repo = BitrixRepository(make_client(FakeBitrix([], fail_with="INVALID_CREDENTIALS")))
     monkeypatch.setattr("src.orchestrator.get_bitrix_repository", lambda: repo)
-    response = post_files("/process-preview", "palomma_bitrix", ["palomma"])
+    response = post_files("/api/comparar", "palomma_bitrix", ["palomma"])
     assert response.status_code == 502
     assert "No se pudo consultar Bitrix" in response.json()["error"]
 

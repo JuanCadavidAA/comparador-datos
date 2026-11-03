@@ -1,9 +1,10 @@
 // =====================================================
-// Comparador de datos: punto de entrada del frontend
+// Radar de Leads: punto de entrada del frontend
 //   js/form.js     panel de carga (modo y archivos)
 //   js/summary.js  frase de resultado, barra y hallazgos
 //   js/table.js    tabla con filtros, orden y paginación
 //   js/api.js      llamadas al servidor
+//   js/theme.js    tema claro / oscuro
 // =====================================================
 
 import { bitrixStatus, compare, exportExcel, portalsStatus } from "./js/api.js";
@@ -12,6 +13,7 @@ import { UploadForm } from "./js/form.js";
 import { MODES } from "./js/modes.js";
 import { highlightResult, renderSummary } from "./js/summary.js";
 import { ResultsTable } from "./js/table.js";
+import { initThemeToggle } from "./js/theme.js";
 
 const views = {
     empty: document.getElementById("view-empty"),
@@ -167,5 +169,6 @@ form.onModeChange = () => {
     lastResult = null;
     show("empty");
 };
+initThemeToggle();
 loadBitrixStatus();
 loadPortalsStatus();

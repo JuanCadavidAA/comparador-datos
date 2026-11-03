@@ -57,3 +57,9 @@ def test_detect_phone_column_falls_back_to_prefix():
 
 def test_detect_phone_column_none():
     assert detect_phone_column(pd.DataFrame(columns=["nombre", "email"])) is None
+
+
+@pytest.mark.parametrize("name", ["Celular", "Número de celular", "Móvil", "WhatsApp"])
+def test_detect_phone_column_accepts_mobile_names(name):
+    df = pd.DataFrame(columns=["nombre", name.lower(), "correo"])
+    assert detect_phone_column(df) == name.lower()

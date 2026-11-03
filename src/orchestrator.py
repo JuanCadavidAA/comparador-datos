@@ -3,13 +3,14 @@ Orquestador: obtiene los datos de la petición (archivos o API de Bitrix)
 y ejecuta el modo de comparación elegido.
 """
 
-from src.comparisons.full import run_full_comparison
-from src.comparisons.palomma_bitrix import run_palomma_bitrix_comparison
 from datetime import date, timedelta
 
+from src.comparisons.full import run_full_comparison
+from src.comparisons.palomma_bitrix import run_palomma_bitrix_comparison
 from src.config import METRO_DEFAULT_DAYS, MODE_FULL, MODE_PALOMMA_BITRIX
 from src.integrations.bitrix_repository import get_bitrix_repository
 from src.integrations.metrocuadrado_repository import get_metrocuadrado_repository
+from src.integrations.sharepoint_repository import get_sharepoint_repository
 from src.loaders import load_portals, read_upload
 
 
@@ -65,16 +66,32 @@ def metro_dates(desde, hasta, today=None):
 
 
 def _load_portals(request, sources):
-    """Archivos subidos; si no se subió el de Metrocuadrado y hay usuario en .env, se trae directo."""
+    """
+    Archivos subidos. Si no se subió, y la conexión está configurada en .env, se trae solo:
+      - Página web: lista InboxCorreos de SharePoint (Microsoft Graph).
+      - Metrocuadrado: reporte de contactos (conexión directa).
+    Metrocuadrado usa el periodo de consulta; la página web trae la lista completa, salvo que se
+    pida aplicarle también el periodo (como al exportarla a mano desde SharePoint).
+    """
     portals = load_portals(request.ciencuadras, request.fincaraiz, request.metro, request.web)
-    repository = get_metrocuadrado_repository()
-    if request.metro or repository is None:
+    web, metro = get_sharepoint_repository(), get_metrocuadrado_repository()
+    if (request.web or web is None) and (request.metro or metro is None):
         return portals
 
     start, end = metro_dates(request.metro_desde, request.metro_hasta)
-    frame, fetched = repository.report(start, end, refresh=request.refresh_bitrix)
-    sources.append(f"Metrocuadrado: directo {start:%d/%m}–{end:%d/%m} ({fetched})")
-    return [*portals, (frame, "Metrocuadrado")]
+    if not request.web and web is not None:
+        if request.web_por_fechas:
+            frame, fetched = web.contacts(start, end, refresh=request.refresh_bitrix)
+            sources.append(f"Página web: SharePoint {start:%d/%m}–{end:%d/%m} ({fetched})")
+        else:
+            frame, fetched = web.contacts(refresh=request.refresh_bitrix)
+            sources.append(f"Página web: SharePoint, lista completa ({fetched})")
+        portals.append((frame, "PaginaWeb"))
+    if not request.metro and metro is not None:
+        frame, fetched = metro.report(start, end, refresh=request.refresh_bitrix)
+        sources.append(f"Metrocuadrado: directo {start:%d/%m}–{end:%d/%m} ({fetched})")
+        portals.append((frame, "Metrocuadrado"))
+    return portals
 
 
 # =========================

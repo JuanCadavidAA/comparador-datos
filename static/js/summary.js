@@ -91,7 +91,9 @@ function headline(ctx, actions) {
 function meta(ctx) {
     const items = [`Comparado a las ${clock()}`];
     const source = ctx.metrics.fuente_bitrix;
-    if (source) items.push(...source.split(" · ").map((s) => `Bitrix ${s.replace(":", " por")}`));
+    // "Prospectos: API (10:30)" -> "Bitrix Prospectos por API (10:30)"; los portales se muestran tal cual
+    const label = (s) => (/^(Prospectos|Contactos):/.test(s) ? `Bitrix ${s.replace(":", " por")}` : s);
+    if (source) items.push(...source.split(" · ").map(label));
     const onlyWhatsapp = ctx.metrics.palomma_por_clave?.solo_whatsapp;
     if (onlyWhatsapp) items.push(`${num(onlyWhatsapp)} personas sin teléfono se validaron por @usuario o BSUID`);
     return h("ul", { class: "meta" }, items.map((text) => h("li", {}, text)));

@@ -23,7 +23,7 @@ def normalize_columns(df):
 def detect_phone_column(df):
     """
     Busca la columna de teléfono: primero un nombre exacto ("telefono"/"teléfono"),
-    luego cualquier columna que empiece por "tel".
+    luego cualquier columna que empiece por "tel" y por último "celular", "móvil" o "WhatsApp".
     """
     names = {col: str(col).strip().lower() for col in df.columns}
 
@@ -33,6 +33,11 @@ def detect_phone_column(df):
 
     for col, name in names.items():
         if name.startswith("tel"):
+            return col
+
+    for col, name in names.items():
+        plain = normalize_text(name)
+        if "celular" in plain or plain.startswith(("cel", "movil", "whatsapp", "numero de contacto")):
             return col
 
     return None

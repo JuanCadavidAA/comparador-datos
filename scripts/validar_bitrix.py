@@ -17,6 +17,7 @@ Opcional: validar también el modo de portales con los archivos de cada portal
 """
 
 import argparse
+import io
 import sys
 import time
 from collections import Counter
@@ -270,7 +271,7 @@ class LocalFile:
 
     def __init__(self, path):
         self.filename = Path(path).name
-        self.file = open(path, "rb")  # noqa: SIM115 - se cierra al terminar el proceso
+        self.file = io.BytesIO(Path(path).read_bytes())
 
 
 def parse_portals(values):

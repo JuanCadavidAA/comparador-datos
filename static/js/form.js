@@ -6,7 +6,7 @@ const SOURCES = {
     ciencuadras: { name: "Ciencuadras", hint: "Excel del portal" },
     fincaraiz: { name: "FincaRaíz", hint: "Excel del portal" },
     metro: { name: "Metrocuadrado", hint: "Excel del portal" },
-    web: { name: "Página web", hint: "CSV o Excel" },
+    web: { name: "Página web", hint: "CSV o Excel", apiText: "Se trae de SharePoint (InboxCorreos)" },
     palomma: { name: "Palomma", hint: "Excel exportado de Palomma" },
     bitrix: { name: "Bitrix prospectos", hint: "Excel exportado de Bitrix" },
     bitrix_contactos: { name: "Bitrix contactos", hint: "Excel de Bitrix (opcional)" },
@@ -122,8 +122,10 @@ export class UploadForm {
         const input = slot.querySelector("input");
         const file = input.files[0];
         const usesApi = this.usesApi(slot);
-        const { hint, name } = SOURCES[slot.dataset.input];
-        const apiText = slot.dataset.api && slot.dataset.api !== "bitrix" ? `Se trae solo de ${name}` : "Se trae de Bitrix por API";
+        const source = SOURCES[slot.dataset.input];
+        const { hint, name } = source;
+        const apiText = source.apiText
+            || (slot.dataset.api && slot.dataset.api !== "bitrix" ? `Se trae solo de ${name}` : "Se trae de Bitrix por API");
 
         slot.classList.toggle("has-file", Boolean(file));
         slot.classList.toggle("uses-api", usesApi);
@@ -140,9 +142,13 @@ export class UploadForm {
         this.updateMetroBox();
     }
 
+    /** El periodo de consulta se muestra si algún portal se va a traer solo (Metrocuadrado o Página web). */
     updateMetroBox() {
-        const metro = this.slots.find((slot) => slot.dataset.input === "metro");
-        if (this.metroBox && metro) this.metroBox.hidden = metro.hidden || !this.usesApi(metro);
+        const auto = this.slots.filter((slot) => ["metro", "web"].includes(slot.dataset.input)
+            && !slot.hidden && this.usesApi(slot));
+        if (this.metroBox) this.metroBox.hidden = auto.length === 0;
+        const webOption = document.getElementById("web-dates-option");
+        if (webOption) webOption.hidden = !auto.some((slot) => slot.dataset.input === "web");
     }
 
     isRequired(slot) {
@@ -199,6 +205,7 @@ export class UploadForm {
         if (this.metroBox && !this.metroBox.hidden) {
             data.append("metro_desde", document.getElementById("metro_desde").value);
             data.append("metro_hasta", document.getElementById("metro_hasta").value);
+            if (document.getElementById("web_por_fechas").checked) data.append("web_por_fechas", "true");
         }
         return data;
     }

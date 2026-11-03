@@ -39,6 +39,19 @@ METRO_CLAVE = os.getenv("METRO_CLAVE", "")
 METRO_DEFAULT_DAYS = 30
 
 # =========================
+# PÁGINA WEB: lista InboxCorreos de SharePoint por Microsoft Graph
+# =========================
+# Aplicación registrada en Microsoft Entra ID con permiso Sites.Selected (solo lectura del sitio).
+# Si están los tres datos, en el modo de portales la página web se trae sola cuando no se sube archivo.
+GRAPH_TENANT_ID = os.getenv("GRAPH_TENANT_ID", "").strip()
+GRAPH_CLIENT_ID = os.getenv("GRAPH_CLIENT_ID", "").strip()
+GRAPH_CLIENT_SECRET = os.getenv("GRAPH_CLIENT_SECRET", "").strip()
+WEB_SITE_URL = os.getenv(
+    "WEB_SITE_URL", "https://albertoalvarezcom-my.sharepoint.com/personal/soportetic_albertoalvarez_com"
+).strip().rstrip("/")
+WEB_LIST_NAME = os.getenv("WEB_LIST_NAME", "InboxCorreos").strip()
+
+# =========================
 # MODOS DE COMPARACIÓN
 # (deben coincidir con los "value" del formulario en index.html)
 # =========================
@@ -59,9 +72,6 @@ PALOMMA_RENAME = {
     "precio mínimo - perfilamiento": "canon_min",
     "precio máximo - perfilamiento": "canon_max",
 }
-
-# Estados que se conservan en la descarga "Reporte Estados Palomma".
-EXPORT_FILTER_STATES = ["pre-cita", "redirección humano", "redireccion humano", "inactivo"]
 
 # Estados que cuentan como prioritarios en la métrica "Faltan en CRM (Pre-cita / Redirección)".
 PRIORITY_STATES = ["pre-cita", "precita", "redirección humano", "redireccion humano", "pre cita"]

@@ -4,11 +4,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Comparador de datos | Alberto Álvarez</title>
+    <title>Radar de Leads | Alberto Álvarez</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap">
     <link rel="stylesheet" href="/static/styles.css">
+    <script>
+        // Aplica el tema guardado antes de pintar la página (evita un destello claro)
+        try {
+            const theme = localStorage.getItem("tema");
+            if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
+        } catch { /* sin almacenamiento: se sigue el tema del sistema */ }
+    </script>
     <link rel="icon" href="/static/logo.png">
 </head>
 
@@ -16,11 +23,17 @@
     <header class="topbar">
         <div class="brand">
             <img src="/static/logo.png" alt="Alberto Álvarez S.A.">
-            <span class="brand-name">Comparador de datos</span>
+            <span class="brand-name">Radar de Leads</span>
         </div>
-        <div class="bitrix-pill" id="bitrix-pill" data-state="unknown">
-            <span class="dot" aria-hidden="true"></span>
-            <span id="bitrix-pill-text">Comprobando Bitrix…</span>
+        <div class="topbar-actions">
+            <div class="bitrix-pill" id="bitrix-pill" data-state="unknown">
+                <span class="dot" aria-hidden="true"></span>
+                <span id="bitrix-pill-text">Comprobando Bitrix…</span>
+            </div>
+            <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro">
+                <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 14.6A8.5 8.5 0 0 1 9.4 3.3a8.5 8.5 0 1 0 11.3 11.3Z"/></svg>
+                <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0-5 1 3h-2l1-3Zm0 20-1-3h2l-1 3ZM2 12l3-1v2l-3-1Zm20 0-3 1v-2l3 1ZM4.9 4.9l2.8 1.4-1.4 1.4-1.4-2.8Zm14.2 14.2-2.8-1.4 1.4-1.4 1.4 2.8ZM4.9 19.1l1.4-2.8 1.4 1.4-2.8 1.4ZM19.1 4.9l-1.4 2.8-1.4-1.4 2.8-1.4Z"/></svg>
+            </button>
         </div>
     </header>
 
@@ -52,7 +65,7 @@
                         <div class="slot" data-modes="completo" data-input="ciencuadras" data-group="portales"></div>
                         <div class="slot" data-modes="completo" data-input="fincaraiz" data-group="portales"></div>
                         <div class="slot" data-modes="completo" data-input="metro" data-group="portales" data-api="metro"></div>
-                        <div class="slot" data-modes="completo" data-input="web" data-group="portales"></div>
+                        <div class="slot" data-modes="completo" data-input="web" data-group="portales" data-api="web"></div>
                         <div class="slot" data-modes="palomma_bitrix completo" data-input="palomma" data-required></div>
                         <div class="slot" data-modes="palomma_bitrix completo" data-input="bitrix" data-api></div>
                         <div class="slot" data-modes="palomma_bitrix completo" data-input="bitrix_contactos" data-api></div>
@@ -60,11 +73,15 @@
                 </fieldset>
 
                 <div class="block bitrix-box" id="metro-box" hidden>
-                    <p class="bitrix-cache">Periodo de Metrocuadrado (se trae solo si no subes el archivo)</p>
+                    <p class="bitrix-cache">Periodo de consulta de los portales que se traen solos (Metrocuadrado y Página web)</p>
                     <div class="date-range">
                         <label>Desde <input type="date" id="metro_desde"></label>
                         <label>Hasta <input type="date" id="metro_hasta"></label>
                     </div>
+                    <label class="check" id="web-dates-option" hidden>
+                        <input type="checkbox" id="web_por_fechas">
+                        <span>Aplicar este periodo también a la Página web (si no, se trae la lista completa)</span>
+                    </label>
                 </div>
 
                 <div class="block bitrix-box" id="bitrix-box" hidden>

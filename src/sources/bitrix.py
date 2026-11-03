@@ -14,6 +14,7 @@ from src.config import (
     VENDOR_COLUMN_OPTIONS,
 )
 
+
 # =========================
 # PROSPECTOS
 # =========================

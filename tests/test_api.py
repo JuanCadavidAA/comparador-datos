@@ -10,12 +10,12 @@ PB = ["palomma", "bitrix", "bitrix_contactos"]
 def test_index_is_served(client):
     response = client.get("/")
     assert response.status_code == 200
-    assert "Comparador de datos" in response.text
+    assert "Radar de Leads" in response.text
     assert response.headers["cache-control"].startswith("no-cache")
 
 
-def test_full_preview_metrics(post_files):
-    body = post_files("/process-preview", "completo", FULL).json()
+def test_full_mode_metrics(post_files):
+    body = post_files("/api/comparar", "completo", FULL).json()
 
     assert body["success"] is True
     # "+57 310 222 2222" (con espacios) también cuenta: 8 teléfonos únicos
@@ -27,8 +27,8 @@ def test_full_preview_metrics(post_files):
     assert set(body["metrics"]["desglose_origen"]) == {"Ciencuadras", "FincaRaiz", "Metrocuadrado", "PaginaWeb"}
 
 
-def test_palomma_bitrix_preview_metrics(post_files):
-    body = post_files("/process-preview", "palomma_bitrix", PB).json()
+def test_palomma_bitrix_metrics(post_files):
+    body = post_files("/api/comparar", "palomma_bitrix", PB).json()
 
     assert body["metrics"] == {
         "total_palomma": 5,
@@ -42,7 +42,7 @@ def test_palomma_bitrix_preview_metrics(post_files):
         "atribucion_portal": [],
         "fuente_bitrix": "Prospectos: archivo · Contactos: archivo",
     }
-    assert list(body["data"][0]) == [
+    assert body["columnas"] == [
         "Resultado", "Prioritario",
         "Teléfono Palomma", "BSUID Palomma", "Usuario Palomma", "Estado Palomma", "Origen Palomma",
         "Prospecto: coincide por", "ID Prospecto", "Prospecto: dato en Bitrix", "Vendedor", "Portal / Medio en Bitrix",
@@ -50,19 +50,13 @@ def test_palomma_bitrix_preview_metrics(post_files):
     ]
 
 
-def test_excel_download(post_files):
-    response = post_files("/process-excel", "completo", FULL)
+def test_download_all_rows_in_excel(post_files, client):
+    """"Descargar todo": la pantalla manda todas las filas a /api/exportar."""
+    body = post_files("/api/comparar", "completo", FULL).json()
+    response = client.post("/api/exportar", json={"nombre": "todo", "columnas": body["columnas"], "filas": body["filas"]})
     assert response.status_code == 200
     df = pd.read_excel(io.BytesIO(response.content))
     assert len(df) == 8
-
-
-def test_filtered_excel_only_keeps_target_states(post_files):
-    response = post_files("/process-excel-filtered", "palomma_bitrix", PB)
-    df = pd.read_excel(io.BytesIO(response.content))
-    states = set(df["Estado Palomma"].str.lower())
-    assert states <= {"pre-cita", "redirección humano", "redireccion humano", "inactivo"}
-    assert len(df) == 3
 
 
 def test_bad_file_returns_clear_400(client, sample_files):
@@ -70,7 +64,7 @@ def test_bad_file_returns_clear_400(client, sample_files):
         ("palomma", ("web.csv", sample_files["web"].read_bytes())),   # archivo equivocado
         ("bitrix", ("bitrix.xlsx", sample_files["bitrix"].read_bytes())),
     ]
-    response = client.post("/process-preview", data={"modo": "palomma_bitrix"}, files=files)
+    response = client.post("/api/comparar", data={"modo": "palomma_bitrix"}, files=files)
     assert response.status_code == 400
     assert response.json() == {
         "success": False,
@@ -79,7 +73,7 @@ def test_bad_file_returns_clear_400(client, sample_files):
 
 
 def test_unknown_mode_returns_400(post_files):
-    response = post_files("/process-preview", "otro", PB)
+    response = post_files("/api/comparar", "otro", PB)
     assert response.status_code == 400
 
 
@@ -138,3 +132,4 @@ def test_full_mode_without_portals_returns_clear_400(post_files):
     response = post_files("/api/comparar", "completo", ["palomma", "bitrix"])
     assert response.status_code == 400
     assert response.json()["error"] == "No se cargó ningún archivo de portales"
+

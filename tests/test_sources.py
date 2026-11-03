@@ -204,7 +204,7 @@ def test_portal_attribution_compares_palomma_origin_with_bitrix_portal():
 # =========================
 # MODO PORTALES: PUENTE POR BITRIX
 # =========================
-from src.comparisons.full import run_full_comparison   # noqa: E402
+from src.comparisons.full import run_full_comparison
 
 
 def test_portal_lead_found_in_palomma_through_bitrix_username_and_bsuid():
@@ -249,7 +249,7 @@ def test_full_mode_without_contacts_still_works():
     portal = pd.DataFrame({"Teléfono": ["3001111111", "3002222222"]})
     palomma = pd.DataFrame({"Teléfono": ["573001111111"], "Estado": ["Inactivo"]})
     prospects = pd.DataFrame({"Teléfono": ["3002222222"], "Persona responsable": ["Ana"]})
-    result, metrics = run_full_comparison([(portal, "FincaRaiz")], palomma, prospects)
+    result, _ = run_full_comparison([(portal, "FincaRaiz")], palomma, prospects)
     assert result["Resultado"].tolist() == ["Solo en Palomma", "Solo en Bitrix"]
 
 
